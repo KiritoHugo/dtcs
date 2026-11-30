@@ -1,0 +1,491 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   DTCS HIMS — UNIFIED PHARMACY-INSPIRED CLINICAL WORKSPACE UI THEME
+   Applied across Super Admin, Admin, Lab (LIS), Radiology (RIS), and Doctor
+   Reference: Pharmacy Dashboard & Sales Records Design System
+   ══════════════════════════════════════════════════════════════════════════ */
+
+@media screen {
+    body.pms-ui-account {
+        --pms-bg: #f4f7fb;
+        --pms-surface: #ffffff;
+        --pms-surface-muted: #f8fafc;
+        --pms-table-head: #f5f8fc;
+        --pms-border: #e5edf5;
+        --pms-border-strong: #d5e0ec;
+        --pms-ink: #0f172a;
+        --pms-ink-secondary: #334155;
+        --pms-muted: #64748b;
+        --pms-blue: #1d6feb;
+        --pms-blue-hover: #155bc6;
+        --pms-blue-soft: #eff6ff;
+        --pms-blue-border: #bfdbfe;
+        --pms-teal: #087c73;
+        --pms-green: #15803d;
+        --pms-amber: #b45309;
+        --pms-purple: #6d28d9;
+        --pms-red: #dc2626;
+        --pms-radius: 14px;
+        --pms-radius-sm: 10px;
+        --pms-shadow: 0 3px 14px rgba(15, 23, 42, 0.045);
+        --pms-shadow-hover: 0 8px 20px rgba(15, 23, 42, 0.08);
+    }
+
+    html[data-theme="dark"] body.pms-ui-account,
+    html[data-bs-theme="dark"] body.pms-ui-account {
+        --pms-bg: #0b1220;
+        --pms-surface: #111827;
+        --pms-surface-muted: #1e293b;
+        --pms-table-head: #1e293b;
+        --pms-border: #283548;
+        --pms-border-strong: #3b4c63;
+        --pms-ink: #f8fafc;
+        --pms-ink-secondary: #cbd5e1;
+        --pms-muted: #94a3b8;
+        --pms-blue: #60a5fa;
+        --pms-blue-hover: #3b82f6;
+        --pms-blue-soft: rgba(59, 130, 246, 0.16);
+        --pms-blue-border: rgba(96, 165, 250, 0.32);
+        --pms-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+        --pms-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    /* ── Canvas Surface ── */
+    body.pms-ui-account #main-content {
+        background-color: var(--pms-bg);
+    }
+
+    /* ── Global Card Refinement (Applies to All Sub-Pages Automatically) ── */
+    body.pms-ui-account #main-content .card:not(.tr-paper):not(.rx-paper-sheet) {
+        background-color: var(--pms-surface);
+        border: 1px solid var(--pms-border) !important;
+        border-radius: var(--pms-radius);
+        box-shadow: var(--pms-shadow) !important;
+    }
+
+    body.pms-ui-account #main-content .card-header {
+        background-color: var(--pms-surface) !important;
+        border-bottom: 1px solid var(--pms-border) !important;
+        padding: 13px 18px;
+        font-family: 'Space Grotesk', 'Inter', sans-serif;
+        font-weight: 700;
+        color: var(--pms-ink);
+        border-top-left-radius: calc(var(--pms-radius) - 1px);
+        border-top-right-radius: calc(var(--pms-radius) - 1px);
+    }
+
+    body.pms-ui-account #main-content .card-footer {
+        background-color: var(--pms-surface) !important;
+        border-top: 1px solid var(--pms-border) !important;
+        border-bottom-left-radius: calc(var(--pms-radius) - 1px);
+        border-bottom-right-radius: calc(var(--pms-radius) - 1px);
+    }
+
+    /* ── Chart Cards (Matches Pharmacy Dashboard) ── */
+    body.pms-ui-account #main-content .chart-card {
+        background-color: var(--pms-surface) !important;
+        border: 1px solid var(--pms-border) !important;
+        border-radius: var(--pms-radius) !important;
+        box-shadow: var(--pms-shadow) !important;
+        padding: 16px 18px;
+    }
+
+    body.pms-ui-account #main-content .chart-card .chart-title {
+        font-family: 'Space Grotesk', 'Inter', sans-serif;
+        font-size: 0.94rem;
+        font-weight: 700;
+        color: var(--pms-ink);
+    }
+
+    body.pms-ui-account #main-content .chart-card .chart-subtitle {
+        font-size: 0.77rem;
+        color: var(--pms-muted);
+    }
+
+    /* ── Workspace Hero Header Card (Pharmacy Blue Hero Style) ── */
+    body.pms-ui-account #main-content .workspace-header-card {
+        border: 1px solid #d9e7f7 !important;
+        background: linear-gradient(105deg, #e7f2fe 0%, #eef6ff 45%, #dbeafe 100%) !important;
+        border-radius: var(--pms-radius) !important;
+        box-shadow: var(--pms-shadow) !important;
+    }
+
+    html[data-theme="dark"] body.pms-ui-account #main-content .workspace-header-card,
+    html[data-bs-theme="dark"] body.pms-ui-account #main-content .workspace-header-card {
+        background: linear-gradient(105deg, #132238 0%, #172a45 55%, #16314a 100%) !important;
+        border-color: #2a4365 !important;
+    }
+
+    /* ── Data Tables (Matches Pharmacy Sales Records & Queue Tables) ── */
+    body.pms-ui-account #main-content .table:not(.tr-kv-table):not(.tr-items-table):not(.tr-totals-table):not(.tr-grand-table):not(.rx-paper-patient-table) thead th {
+        background-color: var(--pms-table-head) !important;
+        color: var(--pms-muted) !important;
+        font-size: 0.74rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        padding: 10px 15px;
+        border-bottom: 1px solid var(--pms-border) !important;
+        white-space: nowrap;
+    }
+
+    body.pms-ui-account #main-content .table:not(.tr-kv-table):not(.tr-items-table):not(.tr-totals-table):not(.tr-grand-table):not(.rx-paper-patient-table) tbody td {
+        padding: 11px 15px;
+        border-bottom-color: var(--pms-border) !important;
+        color: var(--pms-ink);
+        vertical-align: middle;
+    }
+
+    body.pms-ui-account #main-content .table-hover tbody tr:hover {
+        background-color: rgba(29, 111, 235, 0.028);
+    }
+
+    /* ── List Group Items ── */
+    body.pms-ui-account #main-content .list-group-item {
+        background-color: var(--pms-surface);
+        border-color: var(--pms-border);
+        color: var(--pms-ink);
+    }
+
+    /* ── Primary & Secondary Buttons (Pharmacy Blue Palette) ── */
+    body.pms-ui-account #main-content .btn-primary {
+        background-color: #1d6feb;
+        border-color: #1d6feb;
+        border-radius: 9px;
+        font-weight: 600;
+        box-shadow: 0 3px 10px rgba(29, 111, 235, 0.2);
+    }
+
+    body.pms-ui-account #main-content .btn-primary:hover,
+    body.pms-ui-account #main-content .btn-primary:focus {
+        background-color: #155bc6;
+        border-color: #155bc6;
+    }
+
+    body.pms-ui-account #main-content .btn-outline-primary {
+        background-color: var(--pms-blue-soft);
+        border-color: var(--pms-blue-border);
+        color: #1d4ed8;
+        border-radius: 9px;
+        font-weight: 600;
+    }
+
+    html[data-theme="dark"] body.pms-ui-account #main-content .btn-outline-primary,
+    html[data-bs-theme="dark"] body.pms-ui-account #main-content .btn-outline-primary {
+        color: #93c5fd;
+    }
+
+    body.pms-ui-account #main-content .btn-outline-primary:hover {
+        background-color: #1d6feb;
+        border-color: #1d6feb;
+        color: #ffffff;
+    }
+
+    body.pms-ui-account #main-content .btn-outline-secondary {
+        background-color: var(--pms-surface);
+        border-color: var(--pms-border-strong);
+        color: var(--pms-ink-secondary);
+        border-radius: 9px;
+        font-weight: 600;
+    }
+
+    body.pms-ui-account #main-content .btn-outline-secondary:hover {
+        background-color: var(--pms-surface-muted);
+        border-color: var(--pms-blue-border);
+        color: var(--pms-ink);
+    }
+
+    /* ── Form Controls & Selects ── */
+    body.pms-ui-account #main-content .form-control,
+    body.pms-ui-account #main-content .form-select {
+        border-radius: 9px;
+        border-color: var(--pms-border-strong);
+        background-color: var(--pms-surface);
+        color: var(--pms-ink);
+    }
+
+    body.pms-ui-account #main-content .form-control:focus,
+    body.pms-ui-account #main-content .form-select:focus {
+        border-color: #1d6feb;
+        box-shadow: 0 0 0 3px rgba(29, 111, 235, 0.14);
+    }
+
+    /* ── Pill Badges ── */
+    body.pms-ui-account #main-content .badge {
+        border-radius: 999px;
+        font-weight: 600;
+        padding: 0.34em 0.72em;
+    }
+
+    /* ── Reusable Pharmacy-Style Components (.pms-*) ── */
+    .pms-top-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 16px;
+    }
+
+    .pms-top-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+    }
+
+    .pms-top-icon {
+        width: 42px;
+        height: 42px;
+        border-radius: 11px;
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+        color: #ffffff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.2rem;
+        flex-shrink: 0;
+        box-shadow: 0 4px 10px rgba(37, 99, 235, 0.22);
+    }
+
+    .pms-top-title {
+        font-family: 'Space Grotesk', 'Inter', sans-serif;
+        font-size: 1.25rem;
+        font-weight: 700;
+        color: var(--pms-ink);
+        margin: 0;
+        line-height: 1.2;
+        letter-spacing: -0.015em;
+    }
+
+    .pms-top-sub {
+        font-size: 0.8125rem;
+        color: var(--pms-muted);
+        margin: 2px 0 0 0;
+    }
+
+    .pms-top-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+
+    /* ── Pastel Gradient KPI Scorecard Grid (Exact Pharmacy Dashboard Style) ── */
+    .pms-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 16px;
+    }
+
+    .pms-kpi-grid-5 {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
+    .pms-kpi-grid-7 {
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+
+    .pms-kpi-grid-4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .pms-kpi-card {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 14px 15px;
+        border-radius: 13px;
+        border: 1px solid var(--pms-border);
+        background: var(--pms-surface);
+        text-decoration: none !important;
+        box-shadow: var(--pms-shadow);
+        transition: transform 0.16s ease, box-shadow 0.16s ease;
+        min-width: 0;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .pms-kpi-card:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--pms-shadow-hover);
+    }
+
+    .pms-kpi-card.tone-blue {
+        background: linear-gradient(155deg, #ffffff 35%, #eaf3ff 100%);
+        border-color: #dceafe;
+    }
+    .pms-kpi-card.tone-green {
+        background: linear-gradient(155deg, #ffffff 35%, #e8fbf0 100%);
+        border-color: #d1fae5;
+    }
+    .pms-kpi-card.tone-purple {
+        background: linear-gradient(155deg, #ffffff 35%, #f3ecff 100%);
+        border-color: #e9d5ff;
+    }
+    .pms-kpi-card.tone-cyan {
+        background: linear-gradient(155deg, #ffffff 35%, #e6faf8 100%);
+        border-color: #ccfbf1;
+    }
+    .pms-kpi-card.tone-amber {
+        background: linear-gradient(155deg, #ffffff 35%, #fff5e3 100%);
+        border-color: #fde68a;
+    }
+    .pms-kpi-card.tone-red {
+        background: linear-gradient(155deg, #ffffff 35%, #ffebee 100%);
+        border-color: #fecdd3;
+    }
+    .pms-kpi-card.tone-slate {
+        background: linear-gradient(155deg, #ffffff 35%, #f1f5f9 100%);
+        border-color: #e2e8f0;
+    }
+
+    html[data-theme="dark"] .pms-kpi-card.tone-blue,
+    html[data-bs-theme="dark"] .pms-kpi-card.tone-blue,
+    html[data-theme="dark"] .pms-kpi-card.tone-green,
+    html[data-bs-theme="dark"] .pms-kpi-card.tone-green,
+    html[data-theme="dark"] .pms-kpi-card.tone-purple,
+    html[data-bs-theme="dark"] .pms-kpi-card.tone-purple,
+    html[data-theme="dark"] .pms-kpi-card.tone-cyan,
+    html[data-bs-theme="dark"] .pms-kpi-card.tone-cyan,
+    html[data-theme="dark"] .pms-kpi-card.tone-amber,
+    html[data-bs-theme="dark"] .pms-kpi-card.tone-amber,
+    html[data-theme="dark"] .pms-kpi-card.tone-red,
+    html[data-bs-theme="dark"] .pms-kpi-card.tone-red,
+    html[data-theme="dark"] .pms-kpi-card.tone-slate,
+    html[data-bs-theme="dark"] .pms-kpi-card.tone-slate {
+        background: var(--pms-surface);
+        border-color: var(--pms-border);
+    }
+
+    .pms-kpi-icon {
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.95rem;
+        margin-bottom: 10px;
+    }
+
+    .pms-kpi-icon.tone-blue   { background: #dbeafe; color: #1d4ed8; }
+    .pms-kpi-icon.tone-green  { background: #dcfce7; color: #15803d; }
+    .pms-kpi-icon.tone-purple { background: #ede9fe; color: #6d28d9; }
+    .pms-kpi-icon.tone-cyan   { background: #ccfbf1; color: #0f766e; }
+    .pms-kpi-icon.tone-amber  { background: #fef3c7; color: #b45309; }
+    .pms-kpi-icon.tone-red    { background: #fee2e2; color: #dc2626; }
+    .pms-kpi-icon.tone-slate  { background: #e2e8f0; color: #475569; }
+
+    .pms-kpi-label {
+        font-size: 0.675rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: var(--pms-muted);
+        line-height: 1.25;
+        margin-bottom: 4px;
+    }
+
+    .pms-kpi-value {
+        font-family: 'Space Grotesk', 'Inter', sans-serif;
+        font-size: 1.45rem;
+        font-weight: 700;
+        color: var(--pms-ink);
+        line-height: 1.15;
+        margin-bottom: 8px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .pms-kpi-link {
+        font-size: 0.72rem;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        line-height: 1.3;
+    }
+
+    .pms-kpi-link.tone-blue   { color: #1d4ed8; }
+    .pms-kpi-link.tone-green  { color: #15803d; }
+    .pms-kpi-link.tone-purple { color: #6d28d9; }
+    .pms-kpi-link.tone-cyan   { color: #0f766e; }
+    .pms-kpi-link.tone-amber  { color: #b45309; }
+    .pms-kpi-link.tone-red    { color: #dc2626; }
+    .pms-kpi-link.tone-slate  { color: #475569; }
+
+    html[data-theme="dark"] .pms-kpi-link.tone-blue   { color: #60a5fa; }
+    html[data-theme="dark"] .pms-kpi-link.tone-green  { color: #4ade80; }
+    html[data-theme="dark"] .pms-kpi-link.tone-purple { color: #a78bfa; }
+    html[data-theme="dark"] .pms-kpi-link.tone-cyan   { color: #2dd4bf; }
+    html[data-theme="dark"] .pms-kpi-link.tone-amber  { color: #fbbf24; }
+    html[data-theme="dark"] .pms-kpi-link.tone-red    { color: #f87171; }
+    html[data-theme="dark"] .pms-kpi-link.tone-slate  { color: #94a3b8; }
+
+    .pms-section-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 10px;
+    }
+
+    .pms-section-title {
+        font-family: 'Space Grotesk', 'Inter', sans-serif;
+        font-size: 0.9rem;
+        font-weight: 700;
+        color: var(--pms-ink);
+        margin: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .pms-section-sub {
+        font-size: 0.76rem;
+        color: var(--pms-muted);
+        margin: 0;
+    }
+
+    .pms-hero-banner {
+        border-radius: var(--pms-radius);
+        border: 1px solid #d9e7f7;
+        background: linear-gradient(105deg, #e7f2fe 0%, #eef6ff 45%, #dbeafe 100%);
+        padding: 16px 20px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        box-shadow: var(--pms-shadow);
+        margin-bottom: 16px;
+    }
+
+    html[data-theme="dark"] .pms-hero-banner,
+    html[data-bs-theme="dark"] .pms-hero-banner {
+        background: linear-gradient(105deg, #132238 0%, #172a45 55%, #16314a 100%);
+        border-color: #2a4365;
+    }
+
+    @media (max-width: 1399.98px) {
+        .pms-kpi-grid,
+        .pms-kpi-grid-7 {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+        .pms-kpi-grid-5 {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 991.98px) {
+        .pms-kpi-grid,
+        .pms-kpi-grid-5,
+        .pms-kpi-grid-7,
+        .pms-kpi-grid-4 {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+}
