@@ -379,10 +379,18 @@ class InventoryController extends Controller
 
     /**
      * Process a real-time stock adjustment or restock entry.
+     * Pharmacist execution preserved; Super Admin and unauthorized non-Pharmacist roles blocked (403).
      */
     public function adjustStock(Request $request)
     {
         $this->authorizeInventoryAccess();
+        /** @var User|null $actor */
+        $actor = Auth::user();
+        abort_if(
+            ! $actor || ! $actor->hasRole('pharmacist'),
+            403,
+            'Unauthorized. Direct pharmacy stock adjustments are restricted to Pharmacist personnel.'
+        );
 
         $validated = $request->validate([
             'medication_name' => 'required|string|max:255',
@@ -419,10 +427,18 @@ class InventoryController extends Controller
 
     /**
      * Register a new medication into the stock catalog.
+     * Pharmacist execution preserved; Super Admin and unauthorized non-Pharmacist roles blocked (403).
      */
     public function storeMedicine(Request $request)
     {
         $this->authorizeInventoryAccess();
+        /** @var User|null $actor */
+        $actor = Auth::user();
+        abort_if(
+            ! $actor || ! $actor->hasRole('pharmacist'),
+            403,
+            'Unauthorized. Medication stock catalog registration is restricted to Pharmacist personnel.'
+        );
 
         $validated = $request->validate([
             'medication_name'    => 'required|string|max:255',

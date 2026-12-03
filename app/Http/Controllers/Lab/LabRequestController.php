@@ -72,7 +72,7 @@ class LabRequestController extends Controller
         }
 
         $labRequests      = $query->latest()->paginate(15)->withQueryString();
-        $statuses         = ['Pending', 'In Progress', 'Completed', 'Cancelled'];
+        $statuses         = ['Pending', 'Accepted', 'In Progress', 'Partially Completed', 'Completed', 'Cancelled'];
         $priorities       = ['Routine', 'Urgent', 'STAT'];
         $specimenStatuses = LabSpecimen::STATUSES;
 
@@ -85,8 +85,11 @@ class LabRequestController extends Controller
         $user = Auth::user();
         abort_if(! ($user?->hasRole('doctor') || $user?->hasPermission('lis.requests.create')), 403, 'Only authorized physicians can create laboratory requests.');
 
-        $patients = Patient::orderBy('last_name')->get(['id', 'patient_no', 'first_name', 'last_name']);
-        $labTests = LabTest::with('category')
+        $patients = Patient::orderBy('last_name')
+            ->orderBy('first_name')
+            ->get(['id', 'patient_no', 'first_name', 'last_name', 'gender', 'date_of_birth', 'patient_type']);
+
+        $labTests = LabTest::with(['category', 'panelComponents.category'])
             ->where('is_active', true)
             ->where(function ($q) {
                 $q->whereNull('availability_status')
@@ -95,7 +98,67 @@ class LabRequestController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('lab.requests.create', compact('patients', 'labTests'));
+        $submissionToken = (string) \Illuminate\Support\Str::uuid();
+
+        $patientsPayload = $patients->map(fn (Patient $p) => [
+            'id'           => $p->id,
+            'patient_no'   => $p->patient_no,
+            'first_name'   => $p->first_name,
+            'last_name'    => $p->last_name,
+            'full_name'    => $p->full_name,
+            'display_name' => "{$p->last_name}, {$p->first_name}",
+            'gender'       => $p->gender ? ucfirst($p->gender) : null,
+            'age'          => $p->age,
+            'patient_type' => $p->patient_type,
+        ])->values()->all();
+
+        $serializeTest = function (LabTest $t): array {
+            $hasType = $t->hasValidSpecimenType();
+            $hasContainer = $t->hasValidRequiredContainer();
+            $missingFields = $t->getMissingSpecimenFields();
+
+            return [
+                'id'                           => $t->id,
+                'name'                         => $t->name,
+                'code'                         => $t->code,
+                'category_name'                => $t->category?->name ?? 'Uncategorized',
+                'specimen_type'                => $hasType ? trim((string) $t->specimen_type) : null,
+                'required_container'           => $hasContainer ? trim((string) $t->required_container) : null,
+                'min_specimen_volume'          => $t->min_specimen_volume ? trim((string) $t->min_specimen_volume) : null,
+                'fasting_required'             => (bool) $t->fasting_required,
+                'handling_instructions'        => $t->handling_instructions ? trim((string) $t->handling_instructions) : null,
+                'allow_specimen_sharing'       => $t->allow_specimen_sharing !== false,
+                'compatibility_key'            => $t->getSpecimenCompatibilityKey(),
+                'has_valid_specimen_type'      => $hasType,
+                'has_valid_required_container' => $hasContainer,
+                'has_complete_specimen_config' => $hasType && $hasContainer,
+                'missing_specimen_fields'      => $missingFields,
+            ];
+        };
+
+        $testCatalogPayload = $labTests->map(function (LabTest $t) use ($serializeTest) {
+            $entry = $serializeTest($t);
+            $entry['is_panel'] = (bool) $t->is_panel;
+            $entry['panel_components'] = ($t->is_panel && $t->panelComponents->isNotEmpty())
+                ? $t->panelComponents->map($serializeTest)->values()->all()
+                : [];
+            if ($t->is_panel) {
+                $entry['has_complete_specimen_config'] = $t->hasCompleteSpecimenConfig();
+            }
+
+            return $entry;
+        })->keyBy('id')->all();
+
+        $groupedTests = $labTests->groupBy(fn (LabTest $t) => $t->category?->name ?? 'Uncategorized')->sortKeys();
+
+        return view('lab.requests.create', compact(
+            'patients',
+            'labTests',
+            'groupedTests',
+            'patientsPayload',
+            'testCatalogPayload',
+            'submissionToken'
+        ));
     }
 
     public function store(StoreLabRequestRequest $request): RedirectResponse
@@ -103,6 +166,23 @@ class LabRequestController extends Controller
         /** @var User|null $user */
         $user = Auth::user();
         abort_if(! ($user?->hasRole('doctor') || $user?->hasPermission('lis.requests.create')), 403, 'Only authorized physicians can create laboratory requests.');
+
+        // Idempotency guard: prevent duplicate requests/specimens from repeated Submit clicks
+        $submissionToken = trim((string) $request->input('_submission_token', ''));
+        if ($submissionToken !== '') {
+            $processedTokens = (array) $request->session()->get('lab_request_submitted_tokens', []);
+            if (isset($processedTokens[$submissionToken])) {
+                $existingId = (int) $processedTokens[$submissionToken];
+                if ($existing = LabRequest::find($existingId)) {
+                    $target = $request->input('redirect_to') === 'show'
+                        ? route('lab.requests.show', $existing)
+                        : route('lab.requests.index');
+
+                    return redirect($target)
+                        ->with('success', "Laboratory request {$existing->request_no} was already submitted.");
+                }
+            }
+        }
 
         $createdRequest = null;
 
@@ -116,30 +196,41 @@ class LabRequestController extends Controller
                 $next++;
             } while (LabRequest::where('request_no', $requestNo)->exists());
 
+            // Expand any selected Laboratory Panels/Profiles into their individual component tests (deduplicated)
+            $expandedTests = $this->expandSelectedTests($request->tests);
+
+            // Specimen requirements are strictly derived from the Test Catalog (never arbitrary manual override)
+            $types = $expandedTests->pluck('specimen_type')
+                ->map(fn ($t) => trim((string) $t))
+                ->filter(fn ($t) => $t !== '' && strcasecmp($t, 'Multiple Specimens') !== 0 && strcasecmp($t, 'Not specified') !== 0)
+                ->unique()
+                ->values()
+                ->all();
+            $derivedSpecimenSummary = ! empty($types)
+                ? (count($types) === 1 ? $types[0] : implode(', ', array_slice($types, 0, 3)) . (count($types) > 3 ? ' +' . (count($types) - 3) . ' more' : ''))
+                : 'Not specified';
+
             $labRequest = LabRequest::create([
                 'request_no'     => $requestNo,
                 'patient_id'     => $request->patient_id,
                 'doctor_id'      => Auth::id(),
                 'priority'       => $request->priority,
-                'specimen_type'  => $request->specimen_type,
+                'specimen_type'  => $derivedSpecimenSummary,
                 'clinical_notes' => $request->clinical_notes,
                 'status'         => 'Pending',
                 'requested_at'   => now(),
             ]);
 
-            $testsById = LabTest::whereIn('id', $request->tests)->get()->keyBy('id');
-
-            foreach ($request->tests as $testId) {
-                $test = $testsById->get((int) $testId);
+            foreach ($expandedTests as $test) {
                 LabRequestItem::create([
                     'lab_request_id' => $labRequest->id,
-                    'lab_test_id'    => $testId,
-                    'status'         => 'Pending',
-                    'price_snapshot' => $test?->price,
+                    'lab_test_id'    => $test->id,
+                    'status'         => 'Awaiting Specimen',
+                    'price_snapshot' => $test->price,
                 ]);
             }
 
-            // Initialize unified Awaiting Specimen tracking record(s)
+            // Initialize unique Specimen IDs grouped by Test Catalog compatibility
             $this->specimenService->initializeSpecimensForRequest($labRequest, $user);
 
             $doctorName = $request->user()?->name ?? 'Doctor';
@@ -157,11 +248,20 @@ class LabRequestController extends Controller
         });
 
         if ($createdRequest) {
+            if ($submissionToken !== '') {
+                $processedTokens = (array) $request->session()->get('lab_request_submitted_tokens', []);
+                $processedTokens[$submissionToken] = $createdRequest->id;
+                if (count($processedTokens) > 20) {
+                    $processedTokens = array_slice($processedTokens, -20, null, true);
+                }
+                $request->session()->put('lab_request_submitted_tokens', $processedTokens);
+            }
+
             ActivityLog::create([
                 'user_id'       => Auth::id(),
                 'action'        => 'Lab Request Created',
                 'module'        => 'Laboratory',
-                'description'   => "Lab request [{$createdRequest->request_no}] created for patient (Awaiting Specimen).",
+                'description'   => "Lab request [{$createdRequest->request_no}] created for patient with " . $createdRequest->specimens()->count() . ' Specimen ID(s).',
                 'loggable_type' => LabRequest::class,
                 'loggable_id'   => $createdRequest->id,
                 'ip_address'    => request()->ip(),
@@ -169,8 +269,13 @@ class LabRequestController extends Controller
             ]);
         }
 
+        if ($createdRequest && $request->input('redirect_to') === 'show') {
+            return redirect()->route('lab.requests.show', $createdRequest)
+                             ->with('success', "Laboratory request {$createdRequest->request_no} submitted successfully with generated Specimen ID(s).");
+        }
+
         return redirect()->route('lab.requests.index')
-                         ->with('success', 'Laboratory request created successfully (Awaiting Specimen).');
+                         ->with('success', 'Laboratory request created successfully with generated Specimen ID(s).');
     }
 
     public function show(LabRequest $labRequest): View
@@ -187,17 +292,78 @@ class LabRequestController extends Controller
             'items.labTest.category',
             'items.result.technologist',
             'items.specimens',
-            'specimens.requestItem.labTest',
+            'items.currentSpecimenAssignment.specimen',
+            'items.specimenAssignments.specimen',
+            'specimens.requestItem.labTest.category',
+            'specimens.requestItem.result',
+            'specimens.currentRequestedTests.labTest.category',
+            'specimens.currentRequestedTests.result',
+            'specimens.requestedTests.labTest.category',
+            'specimens.testAssignments',
+            'specimens.currentTestAssignments',
             'specimens.receivedBy',
             'specimens.acceptedBy',
             'specimens.rejectedBy',
             'specimens.latestInspection',
-            'specimens.replacedSpecimen'
+            'specimens.replacedSpecimen',
+            'specimens.replacements'
         );
+
+        // Deduplicate strictly by actual specimen primary key (`lab_specimens.id`) and item primary key
+        // so duplicate joins or pivot rows can NEVER produce duplicate specimen groups, actions, or test rows.
+        $itemsById            = $labRequest->items->unique('id')->keyBy('id');
+        $assignedItemIds      = [];
+        $activeGroupsById     = [];
+        $historicalById       = [];
+
+        foreach ($labRequest->specimens->unique('id') as $sp) {
+            if ($sp->status === LabSpecimen::STATUS_REJECTED || $sp->isSuperseded()) {
+                $historicalById[$sp->id] = $sp;
+                continue;
+            }
+
+            if (isset($activeGroupsById[$sp->id])) {
+                continue;
+            }
+
+            $groupItems   = collect();
+            $pivotItemIds = $sp->currentRequestedTests->unique('id')->pluck('id')->all();
+
+            if (! empty($pivotItemIds)) {
+                foreach ($pivotItemIds as $itemId) {
+                    if ($itemsById->has($itemId) && ! isset($assignedItemIds[$itemId])) {
+                        $groupItems->push($itemsById->get($itemId));
+                        $assignedItemIds[$itemId] = true;
+                    }
+                }
+            } elseif ($sp->lab_request_item_id && $itemsById->has($sp->lab_request_item_id) && ! isset($assignedItemIds[$sp->lab_request_item_id])) {
+                $groupItems->push($itemsById->get($sp->lab_request_item_id));
+                $assignedItemIds[$sp->lab_request_item_id] = true;
+            }
+
+            $activeGroupsById[$sp->id] = [
+                'specimen' => $sp,
+                'items'    => $groupItems,
+            ];
+        }
+
+        $activeSpecimenGroups = collect($activeGroupsById);
+        $historicalSpecimens  = collect($historicalById);
+
+        // Tests without any active specimen assignment (shown cleanly in Awaiting Specimen Assignment subgroup)
+        $unassignedItems = $itemsById->values()
+            ->filter(fn (LabRequestItem $it) => ! isset($assignedItemIds[$it->id]))
+            ->values();
 
         $collectionSources = LabSpecimen::COLLECTION_SOURCES;
 
-        return view('lab.requests.show', compact('labRequest', 'collectionSources'));
+        return view('lab.requests.show', compact(
+            'labRequest',
+            'collectionSources',
+            'activeSpecimenGroups',
+            'unassignedItems',
+            'historicalSpecimens'
+        ));
     }
 
     public function edit(LabRequest $labRequest): View
@@ -223,23 +389,33 @@ class LabRequestController extends Controller
         abort_if($labRequest->status !== 'Pending', 403, 'Only pending requests can be edited.');
 
         DB::transaction(function () use ($request, $labRequest, $user) {
+            $expandedTests = $this->expandSelectedTests($request->tests);
+
+            // Specimen requirements are strictly derived from the authoritative Test Catalog
+            $types = $expandedTests->pluck('specimen_type')
+                ->map(fn ($t) => trim((string) $t))
+                ->filter(fn ($t) => $t !== '' && strcasecmp($t, 'Multiple Specimens') !== 0 && strcasecmp($t, 'Not specified') !== 0)
+                ->unique()
+                ->values()
+                ->all();
+            $derivedSpecimenSummary = ! empty($types)
+                ? (count($types) === 1 ? $types[0] : implode(', ', array_slice($types, 0, 3)) . (count($types) > 3 ? ' +' . (count($types) - 3) . ' more' : ''))
+                : 'Not specified';
+
             $labRequest->update([
                 'priority'       => $request->priority,
-                'specimen_type'  => $request->specimen_type,
+                'specimen_type'  => $derivedSpecimenSummary,
                 'clinical_notes' => $request->clinical_notes,
             ]);
 
-            $testsById = LabTest::whereIn('id', $request->tests)->get()->keyBy('id');
-
             $labRequest->specimens()->where('status', LabSpecimen::STATUS_AWAITING)->delete();
             $labRequest->items()->delete();
-            foreach ($request->tests as $testId) {
-                $test = $testsById->get((int) $testId);
+            foreach ($expandedTests as $test) {
                 LabRequestItem::create([
                     'lab_request_id' => $labRequest->id,
-                    'lab_test_id'    => $testId,
-                    'status'         => 'Pending',
-                    'price_snapshot' => $test?->price,
+                    'lab_test_id'    => $test->id,
+                    'status'         => 'Awaiting Specimen',
+                    'price_snapshot' => $test->price,
                 ]);
             }
 
@@ -317,7 +493,7 @@ class LabRequestController extends Controller
             $labRequest->update($updateData);
 
             $labRequest->items()
-                ->where('status', 'Pending')
+                ->whereIn('status', ['Pending', 'Awaiting Specimen'])
                 ->update(['status' => 'In Progress']);
 
             // Keep any linked Awaiting Specimen records synchronized (marked Received, awaiting inspection)
@@ -397,8 +573,62 @@ class LabRequestController extends Controller
     /** Print-friendly view for lab request report. */
     public function print(LabRequest $labRequest): View
     {
-        $labRequest->load('patient', 'doctor', 'items.labTest.category', 'items.result', 'specimens');
+        /** @var User|null $user */
+        $user = Auth::user();
+        if ($user && $user->hasRole('doctor') && ! $user->hasAnyRole(['admin', 'super_admin'])) {
+            abort_if($labRequest->doctor_id !== $user->id, 403, 'Unauthorized access to another physician\'s laboratory report.');
+        }
+
+        $labRequest->load([
+            'patient',
+            'doctor',
+            'specimens',
+            'items.labTest.category',
+            'items.labTest.activeReferenceRanges',
+            'items.result.technologist',
+            'items.result.validatedBy',
+            'items.result.releasedBy',
+        ]);
 
         return view('lab.requests.print', compact('labRequest'));
+    }
+
+    /**
+     * Expand selected LabTest IDs so any Panel/Profile (`is_panel = true`) is expanded into its
+     * individual component tests from `lab_test_panel_items`, deduplicated cleanly.
+     *
+     * @param  array<int, mixed>  $selectedIds
+     * @return \Illuminate\Support\Collection<int, LabTest>
+     */
+    protected function expandSelectedTests(array $selectedIds): \Illuminate\Support\Collection
+    {
+        $selectedTests = LabTest::with('panelComponents')
+            ->whereIn('id', $selectedIds)
+            ->get()
+            ->keyBy('id');
+
+        $expanded = collect();
+        $seen     = [];
+
+        foreach ($selectedIds as $rawId) {
+            $test = $selectedTests->get((int) $rawId);
+            if (! $test) {
+                continue;
+            }
+
+            if ($test->is_panel && $test->panelComponents->isNotEmpty()) {
+                foreach ($test->panelComponents as $component) {
+                    if (! isset($seen[$component->id])) {
+                        $seen[$component->id] = true;
+                        $expanded->push($component);
+                    }
+                }
+            } elseif (! isset($seen[$test->id])) {
+                $seen[$test->id] = true;
+                $expanded->push($test);
+            }
+        }
+
+        return $expanded;
     }
 }

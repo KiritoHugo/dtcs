@@ -28,6 +28,7 @@ class Role extends Model
             'radiologist'    => 'RIS',
             'pharmacist'     => 'PMS',
             'dietitian'      => 'DNMS',
+            'dnms-staff'     => 'DNMS',
             'or-coordinator' => 'SORS',
             'or-staff'       => 'SORS',
             'patient'        => 'Patient Portal',

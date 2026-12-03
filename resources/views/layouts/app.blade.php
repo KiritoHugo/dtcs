@@ -2906,7 +2906,7 @@
         }
 
         /* Explicit Icon Spin Classes */
-        .spin, .is-loading, .spinning, .icon-spin, .bi-spin {
+        .spin, .spinning, .icon-spin, .bi-spin {
             display: inline-block !important;
             animation: hims-spin 1s linear infinite !important;
         }
@@ -2914,10 +2914,10 @@
             animation: pulse-glow 1.5s ease-in-out infinite !important;
         }
 
-        /* Smooth Filter Button (.sw-btn-apply / .sw-btn-clear) & In-Place Table Filter Transitions */
+        /* Filter Button (.sw-btn-apply / .sw-btn-clear) & In-Place Table Filter States */
         .sw-btn-apply,
         .rx-btn-primary[type="submit"] {
-            transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.16s ease, opacity 0.16s ease !important;
+            transition: none !important;
         }
         .sw-btn-apply:hover:not(:disabled),
         .rx-btn-primary[type="submit"]:hover:not(:disabled) {
@@ -2925,7 +2925,7 @@
         }
         .sw-btn-apply:active:not(:disabled),
         .rx-btn-primary[type="submit"]:active:not(:disabled) {
-            transform: scale(0.96) !important;
+            transform: none !important;
         }
         .sw-btn-apply.is-filtering,
         .rx-btn-primary[type="submit"].is-filtering {
@@ -3604,6 +3604,8 @@
             'rad-tech',
             'radiologist',
             'doctor',
+            'or-coordinator',
+            'or-staff',
         ], true);
     @endphp
     @if($usePharmacyUiTheme)
@@ -3611,6 +3613,237 @@
     @endif
 
     @stack('styles')
+
+    <style id="global-disable-button-animations">
+        /* ══════════════════════════════════════
+           DISABLE ALL BUTTON ANIMATIONS (ALL USER ACCOUNTS)
+        ══════════════════════════════════════ */
+        button,
+        input[type="button"],
+        input[type="submit"],
+        input[type="reset"],
+        [role="button"],
+        .btn,
+        a[class*="btn"],
+        .table-action-btn,
+        .sw-btn-apply,
+        .sw-btn-clear,
+        .sw-btn-export,
+        .rx-btn-primary,
+        .rx-btn-ghost,
+        .dd-btn-primary,
+        .dd-btn-outline,
+        .dd-action-pill,
+        .pd-alert-cta,
+        .pd-eye-btn,
+        .pd-dispense-pill,
+        .tr-btn,
+        .theme-btn,
+        .sb-group-toggle,
+        #sidebar .nav-link,
+        .modal-menu-link,
+        .modal-menu-logout,
+        .session-ended-btn,
+        .page-link,
+        .btn-close,
+        .pos-product-card,
+        button:hover,
+        button:focus,
+        button:active,
+        input[type="button"]:hover,
+        input[type="button"]:focus,
+        input[type="button"]:active,
+        input[type="submit"]:hover,
+        input[type="submit"]:focus,
+        input[type="submit"]:active,
+        input[type="reset"]:hover,
+        input[type="reset"]:focus,
+        input[type="reset"]:active,
+        [role="button"]:hover,
+        [role="button"]:focus,
+        [role="button"]:active,
+        .btn:hover,
+        .btn:focus,
+        .btn:active,
+        a[class*="btn"]:hover,
+        a[class*="btn"]:focus,
+        a[class*="btn"]:active,
+        .table-action-btn:hover,
+        .table-action-btn:focus,
+        .table-action-btn:active,
+        .sw-btn-apply:hover,
+        .sw-btn-apply:focus,
+        .sw-btn-apply:active,
+        .sw-btn-clear:hover,
+        .sw-btn-clear:focus,
+        .sw-btn-clear:active,
+        .sw-btn-export:hover,
+        .sw-btn-export:focus,
+        .sw-btn-export:active,
+        .rx-btn-primary:hover,
+        .rx-btn-primary:focus,
+        .rx-btn-primary:active,
+        .rx-btn-ghost:hover,
+        .rx-btn-ghost:focus,
+        .rx-btn-ghost:active,
+        .dd-btn-primary:hover,
+        .dd-btn-primary:focus,
+        .dd-btn-primary:active,
+        .dd-btn-outline:hover,
+        .dd-btn-outline:focus,
+        .dd-btn-outline:active,
+        .dd-action-pill:hover,
+        .dd-action-pill:focus,
+        .dd-action-pill:active,
+        .pd-alert-cta:hover,
+        .pd-alert-cta:focus,
+        .pd-alert-cta:active,
+        .pd-eye-btn:hover,
+        .pd-eye-btn:focus,
+        .pd-eye-btn:active,
+        .pd-dispense-pill:hover,
+        .pd-dispense-pill:focus,
+        .pd-dispense-pill:active,
+        .tr-btn:hover,
+        .tr-btn:focus,
+        .tr-btn:active,
+        .theme-btn:hover,
+        .theme-btn:focus,
+        .theme-btn:active,
+        .sb-group-toggle:hover,
+        .sb-group-toggle:focus,
+        .sb-group-toggle:active,
+        #sidebar .nav-link:hover,
+        #sidebar .nav-link:focus,
+        #sidebar .nav-link:active,
+        .modal-menu-link:hover,
+        .modal-menu-link:focus,
+        .modal-menu-link:active,
+        .modal-menu-logout:hover,
+        .modal-menu-logout:focus,
+        .modal-menu-logout:active,
+        .session-ended-btn:hover,
+        .session-ended-btn:focus,
+        .session-ended-btn:active,
+        .page-link:hover,
+        .page-link:focus,
+        .page-link:active,
+        .btn-close:hover,
+        .btn-close:focus,
+        .btn-close:active,
+        .pos-product-card:hover,
+        .pos-product-card:focus,
+        .pos-product-card:active {
+            transition: none !important;
+            animation: none !important;
+        }
+
+        button:not(.toggle-pw):hover,
+        button:not(.toggle-pw):focus,
+        button:not(.toggle-pw):active,
+        input[type="button"]:hover,
+        input[type="button"]:focus,
+        input[type="button"]:active,
+        input[type="submit"]:hover,
+        input[type="submit"]:focus,
+        input[type="submit"]:active,
+        input[type="reset"]:hover,
+        input[type="reset"]:focus,
+        input[type="reset"]:active,
+        [role="button"]:hover,
+        [role="button"]:focus,
+        [role="button"]:active,
+        .btn:hover,
+        .btn:focus,
+        .btn:active,
+        a[class*="btn"]:hover,
+        a[class*="btn"]:focus,
+        a[class*="btn"]:active,
+        .table-action-btn:hover,
+        .table-action-btn:focus,
+        .table-action-btn:active,
+        .sw-btn-apply:hover,
+        .sw-btn-apply:focus,
+        .sw-btn-apply:active,
+        .sw-btn-clear:hover,
+        .sw-btn-clear:focus,
+        .sw-btn-clear:active,
+        .sw-btn-export:hover,
+        .sw-btn-export:focus,
+        .sw-btn-export:active,
+        .rx-btn-primary:hover,
+        .rx-btn-primary:focus,
+        .rx-btn-primary:active,
+        .rx-btn-ghost:hover,
+        .rx-btn-ghost:focus,
+        .rx-btn-ghost:active,
+        .dd-btn-primary:hover,
+        .dd-btn-primary:focus,
+        .dd-btn-primary:active,
+        .dd-btn-outline:hover,
+        .dd-btn-outline:focus,
+        .dd-btn-outline:active,
+        .dd-action-pill:hover,
+        .dd-action-pill:focus,
+        .dd-action-pill:active,
+        .pd-alert-cta:hover,
+        .pd-alert-cta:focus,
+        .pd-alert-cta:active,
+        .pd-eye-btn:hover,
+        .pd-eye-btn:focus,
+        .pd-eye-btn:active,
+        .pd-dispense-pill:hover,
+        .pd-dispense-pill:focus,
+        .pd-dispense-pill:active,
+        .tr-btn:hover,
+        .tr-btn:focus,
+        .tr-btn:active,
+        .theme-btn:hover,
+        .theme-btn:focus,
+        .theme-btn:active,
+        .sb-group-toggle:hover,
+        .sb-group-toggle:focus,
+        .sb-group-toggle:active,
+        #sidebar .nav-link:hover,
+        #sidebar .nav-link:focus,
+        #sidebar .nav-link:active,
+        .pos-product-card:hover,
+        .pos-product-card:focus,
+        .pos-product-card:active {
+            transform: none !important;
+        }
+
+        button::before,
+        button::after,
+        .btn::before,
+        .btn::after,
+        a[class*="btn"]::before,
+        a[class*="btn"]::after,
+        [role="button"]::before,
+        [role="button"]::after {
+            transition: none !important;
+            animation: none !important;
+        }
+
+        button i,
+        .btn i,
+        a[class*="btn"] i,
+        button svg,
+        .btn svg,
+        a[class*="btn"] svg,
+        button .spinner-border,
+        .btn .spinner-border,
+        button .spinner-grow,
+        .btn .spinner-grow,
+        .ecg-btn-pulse,
+        .ecg-btn-pulse path,
+        #sidebar .nav-link i:first-child,
+        .sb-group-toggle i:first-child,
+        .sb-chevron {
+            transition: none !important;
+            animation: none !important;
+        }
+    </style>
 </head>
 <body class="{{ $usePharmacyUiTheme ? 'pms-ui-account' : '' }}" data-ui-role="{{ $uiPrimaryRole ?? 'guest' }}">
 
@@ -4756,21 +4989,11 @@
 
         function setFilterButtonLoading(btn, isLoading) {
             if (!btn) return;
-            const icon = btn.querySelector('i');
             if (isLoading) {
                 btn.classList.add('is-filtering');
-                if (icon) {
-                    if (!btn.dataset.origIconClass) {
-                        btn.dataset.origIconClass = icon.className;
-                    }
-                    icon.className = 'bi bi-arrow-repeat spin';
-                }
             } else {
                 btn.classList.remove('is-filtering');
                 btn.disabled = false;
-                if (icon && btn.dataset.origIconClass) {
-                    icon.className = btn.dataset.origIconClass;
-                }
             }
         }
 

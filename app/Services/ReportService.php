@@ -28,8 +28,8 @@ class ReportService
         'laboratory'  => ['super_admin', 'admin', 'doctor', 'med-tech'],
         'radiology'   => ['super_admin', 'admin', 'doctor', 'rad-tech', 'radiologist'],
         'pharmacy'    => ['super_admin', 'admin', 'doctor', 'pharmacist'],
-        'surgery'     => ['super_admin', 'admin', 'doctor', 'or-coordinator'],
-        'diet'        => ['super_admin', 'admin', 'doctor'],
+        'surgery'     => ['super_admin', 'admin', 'or-coordinator'],
+        'diet'        => ['super_admin', 'admin', 'dietitian'],
         'clinical'    => ['super_admin', 'admin', 'doctor'],
     ];
 

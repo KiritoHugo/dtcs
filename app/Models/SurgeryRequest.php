@@ -6,6 +6,7 @@ use App\Traits\HasStatusBadge;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
@@ -17,10 +18,36 @@ class SurgeryRequest extends Model
 
     public const STATUSES = [
         'Pending',
+        'Accepted',
+        'Returned for Clarification',
+        'Rejected',
         'Scheduled',
         'In Progress',
         'Completed',
         'Cancelled',
+    ];
+
+    public const CANCELLATION_REASON_PRESETS = [
+        'Surgery no longer required',
+        'Treatment plan changed',
+        'Patient declined surgery',
+        'Duplicate request',
+        'Request submitted incorrectly',
+        'Other',
+    ];
+
+    public const URGENCIES = [
+        'Elective',
+        'Urgent',
+        'Emergency',
+    ];
+
+    public const ANESTHESIA_TYPES = [
+        'General Anesthesia',
+        'Spinal Anesthesia',
+        'Epidural Anesthesia',
+        'Local / Sedation',
+        'Not Yet Determined',
     ];
 
     protected $fillable = [
@@ -29,16 +56,27 @@ class SurgeryRequest extends Model
         'doctor_id',
         'procedure_name',
         'diagnosis',
+        'clinical_indication',
         'urgency',
         'status',
         'notes',
+        'cancellation_reason',
+        'cancelled_by',
+        'cancelled_at',
+        'cancellation_requested_by',
+        'cancellation_requested_at',
         'anesthesia_type',
         'estimated_duration',
         'requested_at',
+        'requested_surgery_date',
     ];
 
     protected $casts = [
-        'requested_at' => 'datetime',
+        'requested_at'              => 'datetime',
+        'requested_surgery_date'    => 'date',
+        'cancelled_at'              => 'datetime',
+        'cancellation_requested_at' => 'datetime',
+        'estimated_duration'        => 'integer',
     ];
 
     public function patient(): BelongsTo
@@ -51,9 +89,40 @@ class SurgeryRequest extends Model
         return $this->belongsTo(User::class, 'doctor_id');
     }
 
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    public function cancellationRequestedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancellation_requested_by');
+    }
+
+    /**
+     * Current/latest OR schedule linked to this surgery request.
+     */
     public function schedule(): HasOne
     {
-        return $this->hasOne(SurgerySchedule::class);
+        return $this->hasOne(SurgerySchedule::class)->latestOfMany('id');
+    }
+
+    /**
+     * Complete chronological history of OR schedules (original + postponed replacements).
+     */
+    public function schedules(): HasMany
+    {
+        return $this->hasMany(SurgerySchedule::class)->orderBy('id');
+    }
+
+    /**
+     * Check whether this request currently has an active OR schedule (Scheduled, Delayed, or In Progress).
+     */
+    public function hasActiveOrSchedule(): bool
+    {
+        return $this->schedules()
+            ->whereIn('status', ['Scheduled', 'Delayed', 'In Progress'])
+            ->exists();
     }
 
     /**

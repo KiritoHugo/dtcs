@@ -69,6 +69,32 @@
     <div class="p-3 border rounded bg-light" style="font-size: 12.5px;">{{ $dietPlan->instructions ?? 'No special meal instructions or allergy warnings.' }}</div>
 </div>
 
+@if($dietPlan->mealSchedules->isNotEmpty())
+<h6 class="fw-bold mb-2 text-uppercase text-secondary" style="font-size: 11px; letter-spacing: 0.04em;">Prescribed Meal Schedule</h6>
+<table class="table-clinical mb-4">
+    <thead>
+        <tr>
+            <th>Date &amp; Time</th>
+            <th>Meal Type</th>
+            <th>Prescribed Meal Composition</th>
+            <th>Portion</th>
+            <th>Special Preparation Instructions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach($dietPlan->mealSchedules as $meal)
+        <tr>
+            <td>{{ $meal->meal_date?->format('M d, Y') }} {{ $meal->scheduled_time ?: '' }}</td>
+            <td>{{ $meal->meal_type }}</td>
+            <td>{{ $meal->menu }} @if($meal->calories) ({{ $meal->calories }} kcal) @endif</td>
+            <td>{{ $meal->portion_size ?: 'Standard' }}</td>
+            <td>{{ $meal->preparation_instructions ?: ($meal->notes ?: '—') }}</td>
+        </tr>
+        @endforeach
+    </tbody>
+</table>
+@endif
+
 <!-- Signatures -->
 <div class="row pt-5 text-center">
     <div class="col-6">

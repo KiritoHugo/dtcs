@@ -62,7 +62,8 @@ class OrderRequestController extends Controller
         $user = Auth::user();
         abort_if(
             ! $user
-            || ! $user->hasAnyRole(['pharmacist', 'admin', 'super_admin'])
+            || $user->hasRole('super_admin')
+            || ! $user->hasAnyRole(['pharmacist', 'admin'])
             || (! $user->hasPermission('pms.orders.create') && ! $user->hasPermission('pms.orders.manage')),
             403,
             'You do not have permission (pms.orders.create) to create subsystem order requests.'
@@ -80,7 +81,8 @@ class OrderRequestController extends Controller
         $user = Auth::user();
         abort_if(
             ! $user
-            || ! $user->hasAnyRole(['pharmacist', 'admin', 'super_admin'])
+            || $user->hasRole('super_admin')
+            || ! $user->hasAnyRole(['pharmacist', 'admin'])
             || (! $user->hasPermission('pms.orders.submit') && ! $user->hasPermission('pms.orders.manage')),
             403,
             'You do not have permission (pms.orders.submit) to submit subsystem order requests.'

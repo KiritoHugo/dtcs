@@ -10,18 +10,18 @@
     $canManageSpecimens = auth()->user()?->hasRole('med-tech')
         && (auth()->user()->hasPermission('lis.specimens.manage') || auth()->user()->hasPermission('lis.specimens.process'));
     $canEnterResults = auth()->user()?->hasRole('med-tech') && auth()->user()->hasPermission('lis.results.enter');
-    $isReady = $labRequest->isReadyForProcessing();
+    $canViewSpecimenHistory = auth()->user()?->hasAnyRole(['med-tech', 'admin', 'super_admin']);
+    $showSpecimenActionsCol = $canManageSpecimens || $canViewSpecimenHistory;
+    $isDoctorOnly = auth()->user()?->hasRole('doctor') && ! $canViewSpecimenHistory;
+    $isOpenRequest = ! in_array($labRequest->status, ['Completed', 'Cancelled'], true);
 @endphp
 
 <div class="row g-3">
-    {{-- Left: Request Summary --}}
+    {{-- Left Column: Laboratory Request Information & Available Actions --}}
     <div class="col-lg-4">
         <div class="card mb-3">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-info-circle me-2"></i>Request Information</span>
-                @if($isReady)
-                    <span class="badge bg-success">Ready for Processing</span>
-                @endif
+                <span><i class="bi bi-info-circle me-2"></i>Laboratory Request Information</span>
             </div>
             <div class="card-body">
                 <dl class="row mb-0 small">
@@ -29,25 +29,18 @@
                     <dt class="col-5 text-muted">Patient</dt><dd class="col-7">{{ $labRequest->patient?->full_name ?? 'Unspecified Patient' }}</dd>
                     <dt class="col-5 text-muted">Patient No</dt><dd class="col-7 font-monospace">{{ $labRequest->patient?->patient_no ?? 'N/A' }}</dd>
                     <dt class="col-5 text-muted">Doctor</dt><dd class="col-7">{{ $labRequest->doctor?->name ?? 'Unassigned Doctor' }}</dd>
+                    <dt class="col-5 text-muted">Requested Tests</dt><dd class="col-7"><span class="badge bg-info text-dark">{{ $labRequest->items->count() }} test(s)</span></dd>
                     <dt class="col-5 text-muted">Priority</dt>
                     <dd class="col-7"><span class="badge bg-{{ $labRequest->priority==='STAT'?'danger':($labRequest->priority==='Urgent'?'warning text-dark':'secondary') }}">{{ $labRequest->priority }}</span></dd>
-                    <dt class="col-5 text-muted">Specimen Type</dt><dd class="col-7">{{ $labRequest->specimen_type }}</dd>
                     <dt class="col-5 text-muted">Request Status</dt><dd class="col-7"><span class="badge bg-{{ $labRequest->statusBadge }}">{{ $labRequest->status }}</span></dd>
-                    <dt class="col-5 text-muted">Specimen Status</dt><dd class="col-7"><span class="badge {{ $labRequest->specimen_summary_badge_class }}">{{ $labRequest->specimen_summary_status }}</span></dd>
-                    <dt class="col-5 text-muted">Requested</dt><dd class="col-7">{{ $labRequest->requested_at?->format('M d, Y H:i') ?? 'N/A' }}</dd>
-                    @if($labRequest->received_at)<dt class="col-5 text-muted">First Received</dt><dd class="col-7">{{ $labRequest->received_at->format('M d, Y H:i') }}</dd>@endif
-                    @if($labRequest->clinical_notes)<dt class="col-5 text-muted">Notes</dt><dd class="col-7">{{ $labRequest->clinical_notes }}</dd>@endif
+                    <dt class="col-5 text-muted">Request Date</dt><dd class="col-7">{{ $labRequest->requested_at?->format('M d, Y H:i') ?? 'N/A' }}</dd>
+                    @if($labRequest->clinical_notes)<dt class="col-5 text-muted">Clinical Notes</dt><dd class="col-7">{{ $labRequest->clinical_notes }}</dd>@endif
                 </dl>
             </div>
         </div>
 
         <div class="d-flex flex-column gap-2">
-            @if($canManageSpecimens && !in_array($labRequest->status, ['Completed', 'Cancelled']))
-                <button type="button" class="btn btn-primary w-100" data-bs-toggle="modal" data-bs-target="#registerReqSpecimenModal">
-                    <i class="bi bi-inbox-fill me-1"></i>Register Specimen Arrival
-                </button>
-            @endif
-            @if($labRequest->status==='Pending' && auth()->user()?->hasRole('doctor'))
+            @if($labRequest->status === 'Pending' && auth()->user()?->hasRole('doctor'))
                 <a href="{{ route('lab.requests.edit', $labRequest) }}" class="btn btn-outline-warning"><i class="bi bi-pencil me-1"></i>Edit Request</a>
             @endif
             <a href="{{ route('lab.requests.print', ['labRequest' => $labRequest]) }}" target="_blank" class="btn btn-outline-secondary"><i class="bi bi-printer me-1"></i>Print Report</a>
@@ -55,196 +48,433 @@
         </div>
     </div>
 
-    {{-- Right: Specimens & Tests Ordered --}}
+    {{-- Right Column: Unified Specimens & Requested Tests Section --}}
     <div class="col-lg-8">
-        {{-- Unified Specimens Panel --}}
-        <div class="card mb-3">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-droplet-half me-2 text-primary"></i>Linked Specimens ({{ $labRequest->specimens->count() }})</span>
-                @if(auth()->user()?->hasAnyRole(['med-tech', 'admin', 'super_admin']))
-                    <a href="{{ route('lab.specimens.index', ['search' => $labRequest->request_no]) }}" class="btn btn-sm btn-outline-primary py-0">Open in Specimen Tracking</a>
-                @endif
+        <div class="card" id="specimens-section">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="fw-semibold">
+                    <i class="bi bi-droplet-half me-2 text-primary"></i>Specimens &amp; Requested Tests
+                </span>
+                <span class="text-muted small">
+                    {{ $activeSpecimenGroups->count() }} Active Specimen(s) &bull; {{ $labRequest->items->count() }} Requested Test(s)
+                </span>
             </div>
+
             <div class="card-body p-0">
-                @if(! $isReady && !in_array($labRequest->status, ['Completed', 'Cancelled']))
-                    <div class="alert alert-warning rounded-0 mb-0 py-2 px-3 small border-0 border-bottom">
-                        <i class="bi bi-exclamation-circle me-1"></i>
-                        Testing cannot begin until required specimen(s) are physically received, inspected, and <strong>Accepted</strong>.
+                {{-- Shared Single Table: Specimen ID Column + Associated Requested Tests + Specimen Actions --}}
+                @if($activeSpecimenGroups->isNotEmpty() || $unassignedItems->isNotEmpty())
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0 small" id="specimens-tests-table">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Specimen ID</th>
+                                    <th>Requested Test</th>
+                                    <th>Code</th>
+                                    <th>Category</th>
+                                    <th>Test Status</th>
+                                    @if($showSpecimenActionsCol)
+                                        <th class="text-end">Actions</th>
+                                    @endif
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {{-- 1. Active Specimen Groups (keyed strictly by unique specimen primary key) --}}
+                                @php $renderedSpecimenIds = []; @endphp
+                                @foreach($activeSpecimenGroups as $group)
+                                    @php
+                                        /** @var \App\Models\LabSpecimen $sp */
+                                        $sp = $group['specimen'];
+                                        if (isset($renderedSpecimenIds[$sp->id])) {
+                                            continue;
+                                        }
+                                        $renderedSpecimenIds[$sp->id] = true;
+                                        /** @var \Illuminate\Support\Collection $groupItems */
+                                        $groupItems = $group['items']->unique('id')->values();
+                                        $rowSpan = max(1, $groupItems->count());
+                                        $encodableItems = ($canEnterResults && $isOpenRequest)
+                                            ? $groupItems->filter(fn ($it) => ! $it->result && $it->isEligibleForTesting())->values()
+                                            : collect();
+                                        $isProcessingOrCompleted = in_array($sp->status, [\App\Models\LabSpecimen::STATUS_PROCESSING, \App\Models\LabSpecimen::STATUS_COMPLETED], true)
+                                            || $groupItems->contains(fn ($it) => in_array($it->status, ['Processing', 'In Progress', 'Completed'], true));
+                                        $canRejectInMenu = $canManageSpecimens && $sp->canReject() && $isOpenRequest && ! $isProcessingOrCompleted;
+                                    @endphp
+
+                                    @forelse($groupItems as $item)
+                                        @php
+                                            $hasHistory = $item->historicalSpecimenAssignments()->isNotEmpty();
+                                        @endphp
+                                        <tr @if($loop->first) class="border-top specimen-group-row" data-specimen-id="{{ $sp->id }}" data-specimen-no="{{ $sp->specimen_no }}" @endif>
+                                            @if($loop->first)
+                                                <td rowspan="{{ $rowSpan }}" class="align-top bg-light bg-opacity-50 py-2">
+                                                    <div>
+                                                        <span class="font-monospace fw-bold text-nowrap">{{ $sp->specimen_no }}</span>
+                                                    </div>
+                                                    @if($groupItems->count() > 1)
+                                                        <div class="text-muted mt-1" style="font-size: 0.72rem;">{{ $groupItems->count() }} tests</div>
+                                                    @endif
+                                                    @if($sp->replacedSpecimen)
+                                                        <div class="mt-1">
+                                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.66rem;">
+                                                                Replacement for {{ $sp->replacedSpecimen->specimen_no }}
+                                                            </span>
+                                                        </div>
+                                                    @endif
+                                                </td>
+                                            @endif
+
+                                            <td class="fw-semibold">
+                                                {{ $item->labTest?->name ?? 'Unknown Test' }}
+                                                @if($hasHistory)
+                                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1" style="font-size: 0.65rem;">Recollected</span>
+                                                @endif
+                                            </td>
+                                            <td class="font-monospace text-muted">{{ $item->labTest?->code ?? '—' }}</td>
+                                            <td class="text-muted">{{ $item->labTest?->category?->name ?? 'Uncategorized' }}</td>
+                                            <td>
+                                                <span class="badge bg-{{ $item->status === 'Completed' ? 'success' : (in_array($item->status, ['In Progress', 'Processing', 'Ready for Testing']) ? 'info' : ($item->status === 'Cancelled' ? 'danger' : 'secondary')) }}">
+                                                    {{ $item->display_status }}
+                                                </span>
+                                            </td>
+
+                                            @if($loop->first && $showSpecimenActionsCol)
+                                                <td rowspan="{{ $rowSpan }}" class="align-top text-end py-2">
+                                                    <div class="dropdown">
+                                                        <button type="button"
+                                                                class="btn btn-sm btn-link text-secondary p-1 lh-1 border-0"
+                                                                data-bs-toggle="dropdown"
+                                                                data-bs-popper-config='{"strategy":"fixed"}'
+                                                                aria-expanded="false"
+                                                                aria-label="Specimen actions for {{ $sp->specimen_no }}"
+                                                                title="Specimen actions">
+                                                            <i class="bi bi-three-dots-vertical"></i>
+                                                        </button>
+                                                        <ul class="dropdown-menu dropdown-menu-end shadow-sm small">
+                                                            @if($canManageSpecimens && $sp->canProceedDirectlyToTesting() && $isOpenRequest)
+                                                                <li>
+                                                                    <form method="POST" action="{{ route('lab.specimens.proceed', $sp) }}">
+                                                                        @csrf
+                                                                        <input type="hidden" name="expected_lab_request_id" value="{{ $labRequest->id }}">
+                                                                        <input type="hidden" name="expected_patient_id" value="{{ $labRequest->patient_id }}">
+                                                                        <button type="submit" class="dropdown-item text-success fw-medium">
+                                                                            <i class="bi bi-play-circle me-2"></i>Proceed to Testing
+                                                                        </button>
+                                                                    </form>
+                                                                </li>
+                                                            @endif
+                                                            @foreach($encodableItems as $encItem)
+                                                                <li>
+                                                                    <a href="{{ route('lab.results.create') }}?item_id={{ $encItem->id }}" class="dropdown-item text-primary fw-medium">
+                                                                        <i class="bi bi-journal-plus me-2"></i>{{ $encodableItems->count() === 1 ? 'Encode Result' : 'Encode: ' . ($encItem->labTest?->name ?? 'Result') }}
+                                                                    </a>
+                                                                </li>
+                                                            @endforeach
+                                                            @if($canRejectInMenu)
+                                                                <li>
+                                                                    <button type="button"
+                                                                            class="dropdown-item text-danger req-reject-specimen-btn"
+                                                                            data-bs-toggle="modal"
+                                                                            data-bs-target="#rejectSpecimenFromRequestModal"
+                                                                            data-specimen-no="{{ $sp->specimen_no }}"
+                                                                            data-action="{{ route('lab.specimens.reject', $sp) }}"
+                                                                            data-tests="{{ $sp->associated_tests_summary }}">
+                                                                        <i class="bi bi-x-octagon me-2"></i>Reject
+                                                                    </button>
+                                                                </li>
+                                                            @endif
+                                                            @if($canViewSpecimenHistory)
+                                                                @if($encodableItems->isNotEmpty() || $canRejectInMenu || ($canManageSpecimens && $isOpenRequest && $sp->canProceedDirectlyToTesting()))
+                                                                    <li><hr class="dropdown-divider my-1"></li>
+                                                                @endif
+                                                                <li>
+                                                                    <a href="{{ route('lab.specimens.show', $sp) }}" class="dropdown-item" title="View Specimen History">
+                                                                        <i class="bi bi-clock-history me-2"></i>History
+                                                                    </a>
+                                                                </li>
+                                                            @endif
+                                                        </ul>
+                                                    </div>
+                                                </td>
+                                            @endif
+                                        </tr>
+                                    @empty
+                                        <tr class="border-top specimen-group-row" data-specimen-id="{{ $sp->id }}" data-specimen-no="{{ $sp->specimen_no }}">
+                                            <td class="align-top bg-light bg-opacity-50 py-2">
+                                                <div>
+                                                    <span class="font-monospace fw-bold text-nowrap">{{ $sp->specimen_no }}</span>
+                                                </div>
+                                            </td>
+                                            <td colspan="4" class="text-muted text-center py-2">No active requested tests currently assigned to this specimen.</td>
+                                            @if($showSpecimenActionsCol)
+                                                <td class="align-top text-end py-2">
+                                                    <div class="dropdown">
+                                                        <button type="button"
+                                                                class="btn btn-sm btn-link text-secondary p-1 lh-1 border-0"
+                                                                data-bs-toggle="dropdown"
+                                                                data-bs-popper-config='{"strategy":"fixed"}'
+                                                                aria-expanded="false"
+                                                                aria-label="Specimen actions for {{ $sp->specimen_no }}"
+                                                                title="Specimen actions">
+                                                            <i class="bi bi-three-dots-vertical"></i>
+                                                        </button>
+                                                        <ul class="dropdown-menu dropdown-menu-end shadow-sm small">
+                                                            @if($canManageSpecimens && $sp->canProceedDirectlyToTesting() && $isOpenRequest)
+                                                                <li>
+                                                                    <form method="POST" action="{{ route('lab.specimens.proceed', $sp) }}">
+                                                                        @csrf
+                                                                        <input type="hidden" name="expected_lab_request_id" value="{{ $labRequest->id }}">
+                                                                        <input type="hidden" name="expected_patient_id" value="{{ $labRequest->patient_id }}">
+                                                                        <button type="submit" class="dropdown-item text-success fw-medium">
+                                                                            <i class="bi bi-play-circle me-2"></i>Proceed to Testing
+                                                                        </button>
+                                                                    </form>
+                                                                </li>
+                                                            @endif
+                                                            @foreach($encodableItems as $encItem)
+                                                                <li>
+                                                                    <a href="{{ route('lab.results.create') }}?item_id={{ $encItem->id }}" class="dropdown-item text-primary fw-medium">
+                                                                        <i class="bi bi-journal-plus me-2"></i>{{ $encodableItems->count() === 1 ? 'Encode Result' : 'Encode: ' . ($encItem->labTest?->name ?? 'Result') }}
+                                                                    </a>
+                                                                </li>
+                                                            @endforeach
+                                                            @if($canRejectInMenu)
+                                                                <li>
+                                                                    <button type="button"
+                                                                            class="dropdown-item text-danger req-reject-specimen-btn"
+                                                                            data-bs-toggle="modal"
+                                                                            data-bs-target="#rejectSpecimenFromRequestModal"
+                                                                            data-specimen-no="{{ $sp->specimen_no }}"
+                                                                            data-action="{{ route('lab.specimens.reject', $sp) }}"
+                                                                            data-tests="{{ $sp->associated_tests_summary }}">
+                                                                        <i class="bi bi-x-octagon me-2"></i>Reject
+                                                                    </button>
+                                                                </li>
+                                                            @endif
+                                                            @if($canViewSpecimenHistory)
+                                                                @if($encodableItems->isNotEmpty() || $canRejectInMenu || ($canManageSpecimens && $isOpenRequest && $sp->canProceedDirectlyToTesting()))
+                                                                    <li><hr class="dropdown-divider my-1"></li>
+                                                                @endif
+                                                                <li>
+                                                                    <a href="{{ route('lab.specimens.show', $sp) }}" class="dropdown-item" title="View Specimen History">
+                                                                        <i class="bi bi-clock-history me-2"></i>History
+                                                                    </a>
+                                                                </li>
+                                                            @endif
+                                                        </ul>
+                                                    </div>
+                                                </td>
+                                            @endif
+                                        </tr>
+                                    @endforelse
+                                @endforeach
+
+                                {{-- 2. Unassigned Requested Tests Subgroup (Tests Without an Active Specimen Assignment) --}}
+                                @if($unassignedItems->isNotEmpty())
+                                    @php $unassignedCount = $unassignedItems->count(); @endphp
+                                    @foreach($unassignedItems as $item)
+                                        <tr @if($loop->first) class="border-top" id="unassigned-tests-section" @endif>
+                                            @if($loop->first)
+                                                <td rowspan="{{ $unassignedCount }}" class="align-top bg-warning-subtle bg-opacity-50 py-2">
+                                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                                                        <i class="bi bi-hourglass-split me-1"></i>Awaiting Specimen Assignment
+                                                    </span>
+                                                    <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                                                        No Specimen ID assigned
+                                                    </div>
+                                                </td>
+                                            @endif
+                                            <td class="fw-semibold">{{ $item->labTest?->name ?? 'Unknown Test' }}</td>
+                                            <td class="font-monospace text-muted">{{ $item->labTest?->code ?? '—' }}</td>
+                                            <td class="text-muted">{{ $item->labTest?->category?->name ?? 'Uncategorized' }}</td>
+                                            <td>
+                                                <span class="badge bg-secondary">{{ $item->display_status }}</span>
+                                            </td>
+                                            @if($loop->first && $showSpecimenActionsCol)
+                                                <td rowspan="{{ $unassignedCount }}" class="align-top text-end text-muted py-2">&mdash;</td>
+                                            @endif
+                                        </tr>
+                                    @endforeach
+                                @endif
+                            </tbody>
+                        </table>
                     </div>
                 @endif
-                <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0 small">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Specimen ID</th>
-                                <th>Test</th>
-                                <th>Type / Source</th>
-                                <th>Status</th>
-                                <th>Acceptance</th>
-                                <th class="text-end">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($labRequest->specimens as $sp)
-                                <tr>
-                                    <td class="font-monospace fw-semibold">
-                                        @if(auth()->user()?->hasAnyRole(['med-tech', 'admin', 'super_admin']))
-                                            <a href="{{ route('lab.specimens.show', $sp) }}">{{ $sp->specimen_no }}</a>
-                                        @else
-                                            {{ $sp->specimen_no }}
+
+                {{-- 3. Rejected & Historical Specimens Subgroup (Preserved for Audit Traceability, No Duplicate Live Test Rows) --}}
+                @if($historicalSpecimens->isNotEmpty())
+                    <div id="historical-specimens-section">
+                        <div class="bg-light px-3 py-2 border-bottom small fw-semibold text-muted">
+                            <i class="bi bi-clock-history me-1"></i>Rejected &amp; Historical Specimens ({{ $historicalSpecimens->count() }})
+                        </div>
+                        <div class="list-group list-group-flush">
+                            @foreach($historicalSpecimens as $histSp)
+                                <div class="list-group-item px-3 py-2 small bg-light bg-opacity-50 d-flex flex-wrap justify-content-between align-items-start gap-2">
+                                    <div>
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            @if(auth()->user()?->hasAnyRole(['med-tech', 'admin', 'super_admin']))
+                                                <a href="{{ route('lab.specimens.show', $histSp) }}" class="font-monospace fw-semibold text-decoration-line-through text-danger">{{ $histSp->specimen_no }}</a>
+                                            @else
+                                                <span class="font-monospace fw-semibold text-decoration-line-through text-danger">{{ $histSp->specimen_no }}</span>
+                                            @endif
+                                            <span class="badge {{ $histSp->status_badge_class }}">{{ $histSp->status }}</span>
+                                            @if($histSp->isSuperseded() && $histSp->status !== \App\Models\LabSpecimen::STATUS_REJECTED)
+                                                <span class="badge bg-secondary">Superseded</span>
+                                            @endif
+                                            @if($histSp->replacements->isNotEmpty())
+                                                <span class="text-primary" style="font-size: 0.74rem;">
+                                                    Replaced by:
+                                                    @foreach($histSp->replacements as $rep)
+                                                        <span class="font-monospace fw-semibold">{{ $rep->specimen_no }}</span>@if(!$loop->last), @endif
+                                                    @endforeach
+                                                </span>
+                                            @endif
+                                        </div>
+                                        <div class="text-muted mt-1" style="font-size: 0.76rem;">
+                                            Specimen Type: <strong>{{ $histSp->display_specimen_type }}</strong>
+                                            &bull; Historical Tests: {{ $histSp->associated_tests_summary }}
+                                        </div>
+                                        @if($histSp->rejection_reason)
+                                            <div class="text-danger mt-1" style="font-size: 0.75rem;">
+                                                <strong>Rejection Reason:</strong> {{ $histSp->rejection_reason }}
+                                            </div>
                                         @endif
-                                        @if($sp->replacedSpecimen)
-                                            <div class="text-muted" style="font-size: 0.7rem;">Replacement for {{ $sp->replacedSpecimen->specimen_no }}</div>
-                                        @endif
-                                    </td>
-                                    <td>{{ $sp->requestItem?->labTest?->name ?? 'General' }}</td>
-                                    <td>
-                                        <div>{{ $sp->specimen_type }}</div>
-                                        <div class="text-muted" style="font-size: 0.72rem;">{{ $sp->collection_source ?: 'Awaiting arrival' }}</div>
-                                    </td>
-                                    <td><span class="badge {{ $sp->status_badge_class }}">{{ $sp->status }}</span></td>
-                                    <td>
-                                        <span class="badge {{ $sp->acceptance_badge_class }}">{{ $sp->acceptance_status }}</span>
-                                        @if($sp->rejection_reason)
-                                            <div class="text-danger" style="font-size: 0.7rem;">{{ Str::limit($sp->rejection_reason, 45) }}</div>
-                                        @endif
-                                    </td>
-                                    <td class="text-end text-nowrap">
-                                        @if(auth()->user()?->hasAnyRole(['med-tech', 'admin', 'super_admin']))
-                                            <a href="{{ route('lab.specimens.show', $sp) }}" class="btn btn-xs btn-outline-primary" style="font-size:.72rem;padding:2px 8px">
-                                                {{ $sp->canReceive() ? 'Receive' : ($sp->canInspect() ? 'Inspect / Decide' : ($sp->canRecollect() ? 'Recollect' : 'Details')) }}
-                                            </a>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="6" class="text-center py-3 text-muted">
-                                        No specimens registered yet (Awaiting Specimen).
-                                    </td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
+                                    </div>
+                                    @if(auth()->user()?->hasAnyRole(['med-tech', 'admin', 'super_admin']))
+                                        <a href="{{ route('lab.specimens.show', $histSp) }}" class="btn btn-xs btn-outline-secondary" style="font-size:.72rem;padding:2px 8px">
+                                            History
+                                        </a>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
+                {{-- Empty State --}}
+                @if($activeSpecimenGroups->isEmpty() && $unassignedItems->isEmpty() && $historicalSpecimens->isEmpty())
+                    <div class="p-4 text-center text-muted small">
+                        No specimens or requested tests found for this laboratory request.
+                    </div>
+                @endif
             </div>
         </div>
 
-        {{-- Tests Ordered Table --}}
-        <div class="card">
-            <div class="card-header"><i class="bi bi-list-task me-2"></i>Tests Ordered</div>
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table mb-0 align-middle small">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Test</th>
-                            <th>Category</th>
-                            <th>Normal Range</th>
-                            <th>Approved Price</th>
-                            <th>Status</th>
-                            <th>Result</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                    @foreach($labRequest->items as $item)
-                    @php $eligible = $item->isEligibleForTesting(); @endphp
-                    <tr>
-                        <td class="fw-semibold">
-                            {{ $item->labTest?->name ?? 'Unknown Test' }}<br>
-                            <small class="text-muted font-monospace">{{ $item->labTest?->code ?? '-' }}</small>
-                        </td>
-                        <td>{{ $item->labTest?->category?->name ?? 'Uncategorized' }}</td>
-                        <td>{{ $item->labTest?->normal_range ?? '-' }} {{ $item->labTest?->unit }}</td>
-                        <td class="font-monospace">₱{{ number_format($item->effective_price, 2) }}</td>
-                        <td>
-                            <span class="badge bg-{{ $item->status === 'Completed' ? 'success' : ($item->status === 'In Progress' ? 'info' : ($item->status === 'Cancelled' ? 'danger' : 'secondary')) }}">
-                                {{ $item->status }}
-                            </span>
-                        </td>
-                        <td>
-                        @if($item->result)
-                            <strong>{{ $item->result->result_value }} {{ $item->labTest->unit }}</strong><br>
-                            <small class="text-muted">{{ $item->result->remarks }}</small><br>
-                            <span class="badge bg-{{ $item->result->statusBadge }}">{{ $item->result->status }}</span>
-                            @if(auth()->user()?->hasRole('med-tech') && in_array($item->result->status, ['Encoded','Validated']))
-                                @if($item->result->status === 'Encoded' && auth()->user()->hasPermission('lis.results.verify'))
-                                    <form method="POST" action="{{ route('lab.results.validate', $item->result) }}" class="d-inline">
-                                        @csrf @method('PATCH')
-                                        <button class="btn btn-xs btn-outline-primary ms-1" style="font-size:.7rem;padding:2px 6px">Validate</button>
-                                    </form>
-                                @elseif($item->result->status === 'Validated' && auth()->user()->hasPermission('lis.results.release'))
-                                    <form method="POST" action="{{ route('lab.results.release', $item->result) }}" class="d-inline">
-                                        @csrf @method('PATCH')
-                                        <button class="btn btn-xs btn-outline-success ms-1" style="font-size:.7rem;padding:2px 6px">Release</button>
-                                    </form>
-                                @endif
-                            @endif
-                        @elseif($canEnterResults && $eligible)
-                            <a href="{{ route('lab.results.create') }}?item_id={{ $item->id }}" class="btn btn-sm btn-outline-info py-0 px-2">Encode Result</a>
-                        @else
-                            <span class="text-muted small"><i class="bi bi-lock me-1"></i>Awaiting accepted specimen</span>
-                        @endif
-                        </td>
-                    </tr>
-                    @endforeach
-                    </tbody>
-                </table>
+        {{-- Encoded / Released Laboratory Results (shown only once results exist) --}}
+        @php
+            $itemsWithResults = $labRequest->items->unique('id')->filter(fn ($it) => $it->result !== null);
+        @endphp
+        @if($itemsWithResults->isNotEmpty())
+            <div class="card mt-3" id="lab-results-summary-card">
+                <div class="card-header fw-semibold">
+                    <i class="bi bi-clipboard2-check me-2 text-success"></i>Laboratory Results
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Test</th>
+                                    <th>Value</th>
+                                    <th>Status</th>
+                                    @if(auth()->user()?->hasRole('med-tech'))
+                                        <th class="text-end">Action</th>
+                                    @endif
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($itemsWithResults as $resItem)
+                                    <tr>
+                                        <td class="fw-semibold">{{ $resItem->labTest?->name ?? 'Unknown Test' }}</td>
+                                        <td>
+                                            @if($isDoctorOnly && $resItem->result->status !== 'Released')
+                                                <span class="text-muted">Pending Verification / Release</span>
+                                            @else
+                                                @php $resPresentation = $resItem->result->presentation(); @endphp
+                                                <strong>{{ $resPresentation['display'] }}</strong>
+                                                @if(! $resPresentation['format_valid'])
+                                                    <i class="bi bi-exclamation-triangle-fill text-warning ms-1" title="Value does not match the Test Catalog result format — review required"></i>
+                                                @endif
+                                                @if($resItem->result->remarks)
+                                                    <div class="text-muted" style="font-size: 0.72rem;">{{ $resItem->result->remarks }}</div>
+                                                @endif
+                                            @endif
+                                        </td>
+                                        <td>
+                                            @if($isDoctorOnly && $resItem->result->status !== 'Released')
+                                                <span class="badge bg-secondary">Pending</span>
+                                            @else
+                                                <span class="badge bg-{{ $resItem->result->statusBadge }}">{{ $resItem->result->status }}</span>
+                                            @endif
+                                        </td>
+                                        @if(auth()->user()?->hasRole('med-tech'))
+                                            <td class="text-end">
+                                                @if($resItem->result->status === 'Encoded' && auth()->user()->hasPermission('lis.results.verify'))
+                                                    <form method="POST" action="{{ route('lab.results.validate', $resItem->result) }}" class="d-inline">
+                                                        @csrf @method('PATCH')
+                                                        <button class="btn btn-xs btn-outline-primary" style="font-size:.7rem;padding:2px 7px">Validate</button>
+                                                    </form>
+                                                @elseif($resItem->result->status === 'Validated' && auth()->user()->hasPermission('lis.results.release'))
+                                                    <form method="POST" action="{{ route('lab.results.release', $resItem->result) }}" class="d-inline">
+                                                        @csrf @method('PATCH')
+                                                        <button class="btn btn-xs btn-outline-success" style="font-size:.7rem;padding:2px 7px">Release</button>
+                                                    </form>
+                                                @else
+                                                    <span class="text-muted">&mdash;</span>
+                                                @endif
+                                            </td>
+                                        @endif
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
-        </div>
+        @endif
     </div>
 </div>
 
-@if($canManageSpecimens && !in_array($labRequest->status, ['Completed', 'Cancelled']))
-<div class="modal fade" id="registerReqSpecimenModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <form method="POST" action="{{ route('lab.specimens.store') }}" class="modal-content">
-            @csrf
-            <input type="hidden" name="lab_request_id" value="{{ $labRequest->id }}">
+@if($canManageSpecimens)
+<div class="modal fade" id="rejectSpecimenFromRequestModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" id="rejectSpecimenFromRequestForm" class="modal-content">
+            @csrf @method('PATCH')
             <div class="modal-header">
-                <h5 class="modal-title fw-bold"><i class="bi bi-inbox-fill text-primary me-2"></i>Register Specimen Arrival — {{ $labRequest->request_no }}</h5>
+                <h5 class="modal-title fw-bold text-danger">
+                    <i class="bi bi-x-octagon-fill me-2"></i>Reject Specimen <span id="reqRejSpecLabel" class="font-monospace"></span>
+                </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">Associated Test</label>
-                    <select name="lab_request_item_id" class="form-select">
-                        <option value="">General / All Pending Tests</option>
-                        @foreach($labRequest->items as $it)
-                            <option value="{{ $it->id }}">{{ $it->labTest?->name }} ({{ $it->labTest?->specimen_type ?: $labRequest->specimen_type }})</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">Collection Source <span class="text-danger">*</span></label>
-                    <select name="collection_source" class="form-select" required>
-                        @foreach($collectionSources ?? [] as $src)
-                            <option value="{{ $src }}">{{ $src }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="row g-2 mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold">Specimen Type</label>
-                        <input type="text" name="specimen_type" class="form-control" value="{{ $labRequest->specimen_type }}">
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold">Collected Date &amp; Time</label>
-                        <input type="datetime-local" name="collected_at" class="form-control">
-                    </div>
-                </div>
+                <p class="small text-muted mb-2">
+                    Rejecting preserves this Specimen ID and record, returns only the affected test(s) (<strong id="reqRejTestsLabel"></strong>) to <strong>Awaiting Specimen</strong>, and automatically generates a replacement Specimen ID. Unrelated specimens remain untouched.
+                </p>
                 <div class="mb-2">
-                    <label class="form-label fw-semibold">Receiving Notes</label>
-                    <textarea name="notes" class="form-control" rows="2" placeholder="Sample condition, container, transport remarks…"></textarea>
+                    <label class="form-label small fw-semibold">Rejection Reason <span class="text-danger">*</span></label>
+                    <textarea name="rejection_reason" class="form-control form-control-sm" rows="3" required minlength="3" placeholder="e.g., Hemolyzed sample, clotted tube, insufficient volume, unlabeled container…"></textarea>
                 </div>
             </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary">Record Physical Receipt</button>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-sm btn-danger">Confirm Rejection &amp; Generate Replacement</button>
             </div>
         </form>
     </div>
 </div>
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const rejModal = document.getElementById('rejectSpecimenFromRequestModal');
+    if (rejModal) {
+        rejModal.addEventListener('show.bs.modal', function (event) {
+            const btn = event.relatedTarget;
+            document.getElementById('rejectSpecimenFromRequestForm').action = btn.getAttribute('data-action');
+            document.getElementById('reqRejSpecLabel').textContent = btn.getAttribute('data-specimen-no') || '';
+            document.getElementById('reqRejTestsLabel').textContent = btn.getAttribute('data-tests') || 'Assigned test(s)';
+        });
+    }
+});
+</script>
+@endpush
 @endif
 @endsection

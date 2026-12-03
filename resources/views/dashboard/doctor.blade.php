@@ -1069,22 +1069,22 @@
                 <span class="dd-kpi-link tone-green">Prescriptions Written <i class="bi bi-arrow-right"></i></span>
             </a>
 
-            <a href="{{ route('surgery.dashboard') }}" class="dd-kpi-card tone-amber">
+            <a href="{{ route('surgery.requests.index') }}" class="dd-kpi-card tone-amber">
                 <div>
                     <div class="dd-kpi-icon tone-amber"><i class="bi bi-scissors"></i></div>
-                    <div class="dd-kpi-label">Surgery (SORS)</div>
+                    <div class="dd-kpi-label">Surgery Orders</div>
                     <div class="dd-kpi-value">{{ number_format($stats['my_surgeries']) }}</div>
                 </div>
-                <span class="dd-kpi-link tone-amber">Surgical Requests <i class="bi bi-arrow-right"></i></span>
+                <span class="dd-kpi-link tone-amber">My Surgery Requests <i class="bi bi-arrow-right"></i></span>
             </a>
 
-            <a href="{{ route('diet.dashboard') }}" class="dd-kpi-card tone-cyan">
+            <a href="{{ route('diet.requests.index') }}" class="dd-kpi-card tone-cyan">
                 <div>
                     <div class="dd-kpi-icon tone-cyan"><i class="bi bi-apple"></i></div>
-                    <div class="dd-kpi-label">Nutrition (DNMS)</div>
+                    <div class="dd-kpi-label">Diet Prescriptions</div>
                     <div class="dd-kpi-value">{{ number_format($stats['my_diet_requests']) }}</div>
                 </div>
-                <span class="dd-kpi-link tone-cyan">Diet Orders Requested <i class="bi bi-arrow-right"></i></span>
+                <span class="dd-kpi-link tone-cyan">My Diet Orders <i class="bi bi-arrow-right"></i></span>
             </a>
         </div>
     </div>

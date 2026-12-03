@@ -16,6 +16,7 @@ class LabSpecimenInspection extends Model
         'container_suitable',
         'quantity_sufficient',
         'condition_acceptable',
+        'specific_checks',
         'issues_noted',
         'decision',
         'inspected_at',
@@ -28,6 +29,7 @@ class LabSpecimenInspection extends Model
         'container_suitable'        => 'boolean',
         'quantity_sufficient'       => 'boolean',
         'condition_acceptable'      => 'boolean',
+        'specific_checks'           => 'array',
         'inspected_at'              => 'datetime',
     ];
 
@@ -49,5 +51,26 @@ class LabSpecimenInspection extends Model
             && $this->container_suitable
             && $this->quantity_sufficient
             && $this->condition_acceptable;
+    }
+
+    /**
+     * Verify all 6 core checks plus every applicable specimen-specific check passed.
+     *
+     * @param  array<int, string>  $requiredSpecificKeys
+     */
+    public function allApplicableChecksPassed(array $requiredSpecificKeys = []): bool
+    {
+        if (! $this->allChecksPassed()) {
+            return false;
+        }
+
+        $specific = is_array($this->specific_checks) ? $this->specific_checks : [];
+        foreach ($requiredSpecificKeys as $key) {
+            if (empty($specific[$key])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

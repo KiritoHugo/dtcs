@@ -3,14 +3,17 @@
 namespace App\Http\Controllers\Lab;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\LabRequest;
 use App\Models\LabSpecimen;
 use App\Models\User;
 use App\Services\Lab\SpecimenWorkflowService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class LabSpecimenController extends Controller
@@ -24,11 +27,14 @@ class LabSpecimenController extends Controller
         $query = LabSpecimen::with([
             'labRequest.doctor',
             'requestItem.labTest',
+            'currentRequestedTests.labTest',
+            'requestedTests.labTest',
             'patient',
             'receivedBy',
             'acceptedBy',
             'rejectedBy',
             'replacedSpecimen',
+            'replacements',
         ]);
 
         if ($search = trim((string) $request->input('search'))) {
@@ -39,7 +45,8 @@ class LabSpecimenController extends Controller
                   ->orWhereHas('patient', fn ($p) => $p->where('first_name', 'like', "%{$search}%")
                       ->orWhere('last_name', 'like', "%{$search}%")
                       ->orWhere('patient_no', 'like', "%{$search}%"))
-                  ->orWhereHas('requestItem.labTest', fn ($t) => $t->where('name', 'like', "%{$search}%"));
+                  ->orWhereHas('requestItem.labTest', fn ($t) => $t->where('name', 'like', "%{$search}%"))
+                  ->orWhereHas('requestedTests.labTest', fn ($t) => $t->where('name', 'like', "%{$search}%"));
             });
         }
 
@@ -67,7 +74,7 @@ class LabSpecimenController extends Controller
         ];
 
         $openRequests = LabRequest::with('patient', 'items.labTest')
-            ->whereIn('status', ['Pending', 'In Progress'])
+            ->whereIn('status', ['Pending', 'Accepted', 'In Progress', 'Partially Completed'])
             ->latest()
             ->take(50)
             ->get();
@@ -75,12 +82,30 @@ class LabSpecimenController extends Controller
         $statuses          = LabSpecimen::STATUSES;
         $collectionSources = LabSpecimen::COLLECTION_SOURCES;
 
+        // Optional Specimen ID lookup preview
+        $matchedSpecimen = null;
+        $lookupError     = null;
+
+        if ($request->filled('specimen_id')) {
+            try {
+                $matchedSpecimen = $this->specimenService->lookupBySpecimenId(
+                    (string) $request->input('specimen_id'),
+                    $request->filled('expected_lab_request_id') ? (int) $request->input('expected_lab_request_id') : null,
+                    $request->filled('expected_patient_id') ? (int) $request->input('expected_patient_id') : null
+                );
+            } catch (ValidationException $e) {
+                $lookupError = collect($e->errors())->flatten()->first();
+            }
+        }
+
         return view('lab.specimens.index', compact(
             'specimens',
             'summary',
             'openRequests',
             'statuses',
-            'collectionSources'
+            'collectionSources',
+            'matchedSpecimen',
+            'lookupError'
         ));
     }
 
@@ -88,10 +113,19 @@ class LabSpecimenController extends Controller
     {
         $specimen->load([
             'labRequest.doctor',
+            'labRequest.patient',
             'labRequest.items.labTest',
-            'labRequest.specimens',
+            'labRequest.specimens.currentRequestedTests.labTest',
+            'labRequest.specimens.requestItem.labTest',
+            'labRequest.specimens.replacedSpecimen',
+            'labRequest.specimens.replacements',
             'requestItem.labTest.category',
             'requestItem.result',
+            'currentRequestedTests.labTest.category',
+            'currentRequestedTests.result',
+            'requestedTests.labTest',
+            'testAssignments.requestedTest.labTest',
+            'testAssignments.assignedBy',
             'patient',
             'receivedBy',
             'acceptedBy',
@@ -99,13 +133,180 @@ class LabSpecimenController extends Controller
             'processingStartedBy',
             'replacedSpecimen',
             'replacements.receivedBy',
+            'latestInspection',
             'inspections.inspector',
             'statusHistories.changedBy',
         ]);
 
         $collectionSources = LabSpecimen::COLLECTION_SOURCES;
 
-        return view('lab.specimens.show', compact('specimen', 'collectionSources'));
+        return view('lab.specimens.show', compact(
+            'specimen',
+            'collectionSources'
+        ));
+    }
+
+    /**
+     * Specimen ID lookup endpoint (JSON for Lab Requests Identify Specimen modal or redirect fallback).
+     * Searches across all laboratory requests strictly by official Specimen ID (`specimen_no`).
+     * Logs specimen identification audit entry without fabricating receipt or inspection records.
+     */
+    public function identify(Request $request): JsonResponse|RedirectResponse
+    {
+        $specimenId        = strtoupper(trim((string) $request->input('specimen_id', '')));
+        $expectedRequestId = $request->filled('expected_lab_request_id') ? (int) $request->input('expected_lab_request_id') : null;
+        $expectedPatientId = $request->filled('expected_patient_id') ? (int) $request->input('expected_patient_id') : null;
+
+        if ($specimenId === '') {
+            $message = 'Please enter a Specimen ID (e.g., SPEC-2026-00006).';
+            if ($request->expectsJson()) {
+                return response()->json(['found' => false, 'message' => $message], 422);
+            }
+
+            return redirect()->route('lab.requests.index')->withErrors(['specimen_id' => $message]);
+        }
+
+        $specimen = LabSpecimen::with([
+            'patient',
+            'labRequest.doctor',
+            'labRequest.patient',
+            'labRequest.specimens',
+            'currentRequestedTests.labTest',
+            'currentRequestedTests.result',
+            'requestedTests.labTest',
+            'requestItem.labTest',
+            'requestItem.result',
+            'testAssignments',
+            'currentTestAssignments',
+            'receivedBy',
+            'replacedSpecimen',
+            'replacements',
+        ])->where('specimen_no', $specimenId)->first();
+
+        if (! $specimen) {
+            $message = "Specimen ID [{$specimenId}] was not found. Verify the Specimen ID and try again.";
+            if ($request->expectsJson()) {
+                return response()->json(['found' => false, 'message' => $message], 422);
+            }
+
+            return redirect()->route('lab.requests.index')->withErrors(['specimen_id' => $message]);
+        }
+
+        // Record Specimen Identification audit entry ONLY (never fabricates receipt or inspection events)
+        if ($userId = Auth::id()) {
+            ActivityLog::create([
+                'user_id'       => $userId,
+                'action'        => 'Lab Specimen Identified',
+                'module'        => 'Laboratory',
+                'description'   => "Specimen [{$specimen->specimen_no}] identified via Specimen ID lookup for request [{$specimen->labRequest?->request_no}].",
+                'loggable_type' => LabSpecimen::class,
+                'loggable_id'   => $specimen->id,
+                'ip_address'    => $request->ip(),
+                'logged_at'     => now(),
+            ]);
+        }
+
+        $isRejected   = $specimen->status === LabSpecimen::STATUS_REJECTED || $specimen->acceptance_status === LabSpecimen::ACCEPTANCE_REJECTED;
+        $isSuperseded = $specimen->isSuperseded();
+        $replacement  = $specimen->replacements->sortByDesc('id')->first();
+
+        $mismatch        = false;
+        $mismatchMessage = null;
+        if ($expectedRequestId !== null && (int) $specimen->lab_request_id !== $expectedRequestId) {
+            $mismatch        = true;
+            $mismatchMessage = sprintf(
+                'Request mismatch: Specimen %s belongs to request %s (%s), not the currently open request. Resolve mismatch before testing.',
+                $specimen->specimen_no,
+                $specimen->labRequest?->request_no ?? 'Unknown',
+                $specimen->patient?->full_name ?? 'Unknown Patient'
+            );
+        } elseif ($expectedPatientId !== null && (int) $specimen->patient_id !== $expectedPatientId) {
+            $mismatch        = true;
+            $mismatchMessage = sprintf(
+                'Patient mismatch: Specimen %s belongs to %s (%s), not the expected patient. Resolve mismatch before testing.',
+                $specimen->specimen_no,
+                $specimen->patient?->full_name ?? 'Unknown Patient',
+                $specimen->patient?->patient_no ?? 'N/A'
+            );
+        }
+
+        $canProceed = ! $isRejected
+            && ! $isSuperseded
+            && ! $mismatch
+            && $specimen->canProceedDirectlyToTesting()
+            && $specimen->labRequest
+            && ! in_array($specimen->labRequest->status, ['Cancelled', 'Completed'], true);
+
+        $testItems = $specimen->effectiveRequestedTests()->map(fn ($item) => [
+            'id'         => $item->id,
+            'name'       => $item->labTest?->name ?? 'Lab Test',
+            'status'     => $item->display_status,
+            'has_result' => (bool) $item->result,
+            'encode_url' => route('lab.results.create', ['item_id' => $item->id]),
+        ])->values()->all();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'found'                   => true,
+                'mismatch'                => $mismatch,
+                'mismatch_message'        => $mismatchMessage,
+                'id'                      => $specimen->id,
+                'specimen_no'             => $specimen->specimen_no,
+                'status'                  => $specimen->status,
+                'is_rejected'             => $isRejected,
+                'is_superseded'           => $isSuperseded,
+                'rejection_reason'        => $specimen->rejection_reason,
+                'replacement_specimen_no' => $replacement?->specimen_no,
+                'specimen_type'           => $specimen->display_specimen_type,
+                'container_type'          => $specimen->display_container_type,
+                'collection_source'       => $specimen->collection_source,
+                'collected_at'            => $specimen->collected_at?->format('M d, Y H:i'),
+                'received_at'             => $specimen->received_at?->format('M d, Y H:i'),
+                'received_by_name'        => $specimen->receivedBy?->name,
+                'patient_id'              => $specimen->patient_id,
+                'patient_name'            => $specimen->patient?->full_name,
+                'patient_no'              => $specimen->patient?->patient_no,
+                'request_no'              => $specimen->labRequest?->request_no,
+                'lab_request_id'          => $specimen->lab_request_id,
+                'request_url'             => $specimen->labRequest ? route('lab.requests.show', $specimen->labRequest) : null,
+                'proceed_url'             => $canProceed ? route('lab.specimens.proceed', $specimen) : null,
+                'associated_tests'        => $specimen->associated_tests_summary,
+                'associated_test_items'   => $testItems,
+                'can_proceed_to_testing'  => $canProceed,
+                'is_processing'           => $specimen->status === LabSpecimen::STATUS_PROCESSING,
+                'is_completed'            => $specimen->status === LabSpecimen::STATUS_COMPLETED,
+                'show_url'                => route('lab.specimens.show', $specimen),
+            ]);
+        }
+
+        if ($mismatch) {
+            return redirect()->route('lab.requests.index')->withErrors(['specimen_id' => $mismatchMessage]);
+        }
+
+        return $specimen->labRequest
+            ? redirect()->route('lab.requests.show', $specimen->labRequest)
+            : redirect()->route('lab.specimens.show', $specimen);
+    }
+
+    /**
+     * Direct Proceed to Testing action for an eligible specimen from Lab Requests.
+     * Does NOT require a separate receiving/inspection stage and does NOT fabricate receipt/acceptance records.
+     */
+    public function proceedToTesting(Request $request, LabSpecimen $specimen): RedirectResponse
+    {
+        $user = $this->authorizeSpecimenAction();
+
+        $validated = $request->validate([
+            'expected_lab_request_id' => ['nullable', 'integer', 'exists:lab_requests,id'],
+            'expected_patient_id'     => ['nullable', 'integer', 'exists:patients,id'],
+            'notes'                   => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $updated = $this->specimenService->proceedDirectlyToTesting($specimen, $user, $validated);
+
+        return redirect()
+            ->route('lab.requests.show', $updated->lab_request_id)
+            ->with('success', "Specimen {$updated->specimen_no} proceeded to Testing. You may now encode results for {$updated->associated_tests_summary}.");
     }
 
     /** Register a physical specimen arrival directly against an existing Lab Request. */

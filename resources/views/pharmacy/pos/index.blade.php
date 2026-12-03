@@ -3825,7 +3825,7 @@
             }
             if (confirmBtn) {
                 confirmBtn.disabled = true;
-                confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Forwarding to Billing...';
+                confirmBtn.textContent = 'Forwarding to Billing...';
             }
             document.getElementById('posFormAmountTendered').value = '0.00';
             document.getElementById('posCheckoutForm').submit();
@@ -3848,7 +3848,7 @@
 
         if (confirmBtn) {
             confirmBtn.disabled = true;
-            confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Recording Transaction...';
+            confirmBtn.textContent = 'Recording Transaction...';
         }
 
         document.getElementById('posFormAmountTendered').value = tendered.toFixed(2);

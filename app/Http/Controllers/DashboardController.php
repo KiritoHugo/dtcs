@@ -11,6 +11,7 @@ use App\Models\LabCriticalAlert;
 use App\Models\LabRequest;
 use App\Models\LabResult;
 use App\Models\LabSpecimen;
+use App\Models\MealSchedule;
 use App\Models\OperatingRoom;
 use App\Models\Patient;
 use App\Models\PharmacyPosTransaction;
@@ -25,6 +26,7 @@ use App\Services\Pharmacy\Contracts\MedicationStockProviderInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * DashboardController — serves role-specific dashboard views.
@@ -1177,7 +1179,7 @@ class DashboardController extends Controller
         ));
     }
 
-    /** Pharmacy dashboard. */
+    /** Pharmacy dashboard (role-aware: Doctor, Admin, Super Admin; Pharmacist flow strictly preserved). */
     public function pharmacy(?Request $request = null)
     {
         $request = $request ?? request();
@@ -1187,6 +1189,17 @@ class DashboardController extends Controller
 
         /** @var User|null $user */
         $user = Auth::user();
+
+        // ── Role-Aware Dispatch for Doctor, Admin, and Super Admin (Pharmacist untouched below) ──
+        if ($user && ! $user->hasRole('pharmacist')) {
+            if ($user->hasRole('doctor') && ! $user->hasAnyRole(['admin', 'super_admin'])) {
+                return $this->renderDoctorPharmacyDashboard($user, $dateFrom, $dateTo);
+            }
+
+            if ($user->hasAnyRole(['super_admin', 'admin'])) {
+                return $this->renderMonitoringPharmacyDashboard($user, $today, $dateFrom, $dateTo);
+            }
+        }
 
         // Scope strictly to the logged-in Doctor when accessed by a Doctor without Admin/Pharmacist role
         $scopedDoctorId = ($user && $user->hasRole('doctor') && !$user->hasAnyRole(['admin', 'super_admin', 'pharmacist']))
@@ -1478,31 +1491,81 @@ class DashboardController extends Controller
             ->where('readiness_status', 'Ready')
             ->count();
 
+        $schedTotal      = (clone $schedQuery)->count();
         $schedScheduled  = (clone $schedQuery)->where('status', 'Scheduled')->count();
+        $schedDelayed    = (clone $schedQuery)->where('status', 'Delayed')->count();
+        $schedPostponed  = (clone $schedQuery)->where('status', 'Postponed')->count();
         $schedInProgress = (clone $schedQuery)->where('status', 'In Progress')->count();
         $schedCompleted  = (clone $schedQuery)->where('status', 'Completed')->count();
         $schedCancelled  = (clone $schedQuery)->where('status', 'Cancelled')->count();
 
+        $schedRescheduled = Schema::hasColumn('surgery_schedules', 'replaces_schedule_id')
+            ? (clone $schedQuery)->whereNotNull('replaces_schedule_id')->count()
+            : 0;
+
+        $schedEmergencyOverrides = Schema::hasColumn('surgery_schedules', 'emergency_override_used')
+            ? (clone $schedQuery)->where('emergency_override_used', true)->count()
+            : 0;
+
+        $delayedOperationsTotal = Schema::hasTable('surgery_schedule_delays')
+            ? (clone $schedQuery)->where(function ($dq) {
+                $dq->where('status', 'Delayed')
+                    ->orWhereHas('delays');
+            })->count()
+            : $schedDelayed;
+
         $availableRoomsCount = OperatingRoom::where('is_active', true)->count();
 
+        $pendingApprovalCount = 0;
+        $approvedSchedulesCount = 0;
+        if (Schema::hasColumn('surgery_schedules', 'approval_status')) {
+            $pendingApprovalCount = (clone $schedQuery)
+                ->whereNotIn('status', ['Completed', 'Cancelled', 'Postponed'])
+                ->where(function ($aq) {
+                    $aq->where('approval_status', 'Pending Approval')
+                        ->orWhereNull('approval_status');
+                })
+                ->count();
+
+            $approvedSchedulesCount = (clone $schedQuery)
+                ->where('approval_status', 'Approved')
+                ->count();
+        }
+
+        $reqAccepted  = $isOrStaffOnly ? 0 : (clone $reqQuery)->where('status', 'Accepted')->count();
+        $reqRejected  = $isOrStaffOnly ? 0 : (clone $reqQuery)->where('status', 'Rejected')->count();
+        $reqCancelled = $isOrStaffOnly ? $schedCancelled : (clone $reqQuery)->where('status', 'Cancelled')->count();
+
         $stats = [
-            'total_requests'            => $isOrStaffOnly ? (clone $schedQuery)->count() : (clone $reqQuery)->count(),
+            'total_requests'            => $isOrStaffOnly ? $schedTotal : (clone $reqQuery)->count(),
             'pending'                   => $isOrStaffOnly ? $readinessPendingPrep : (clone $reqQuery)->where('status', 'Pending')->count(),
             'pending_requests'          => $isOrStaffOnly ? $readinessPendingPrep : (clone $reqQuery)->where('status', 'Pending')->count(),
+            'accepted_requests'         => $reqAccepted,
+            'rejected_requests'         => $reqRejected,
+            'cancelled_requests'        => $reqCancelled,
+            'total_schedules'           => $schedTotal,
+            'pending_approval'          => $pendingApprovalCount,
+            'approved_schedules'        => $approvedSchedulesCount,
+            'postponed_schedules'       => $schedPostponed,
+            'rescheduled_schedules'     => $schedRescheduled,
+            'delayed_schedules'         => $delayedOperationsTotal,
+            'cancelled_schedules'       => $schedCancelled,
+            'emergency_overrides'       => $schedEmergencyOverrides,
             'scheduled'                 => $isOrStaffOnly ? $schedScheduled : (clone $reqQuery)->where('status', 'Scheduled')->count(),
             'in_progress'               => $schedInProgress,
             'completed'                 => $isOrStaffOnly ? $schedCompleted : (clone $reqQuery)->where('status', 'Completed')->count(),
-            'cancelled'                 => $isOrStaffOnly ? $schedCancelled : (clone $reqQuery)->where('status', 'Cancelled')->count(),
+            'completed_schedules'       => $schedCompleted,
+            'cancelled'                 => $reqCancelled,
             'upcoming_7d'               => (clone $schedQuery)
                                             ->whereBetween('scheduled_at', [$today, $next7end])
-                                            ->whereIn('status', ['Scheduled', 'In Progress'])->count(),
+                                            ->whereIn('status', ['Scheduled', 'Delayed', 'In Progress'])->count(),
             'today_scheduled'           => (clone $schedQuery)
                                             ->whereDate('scheduled_at', $today)->count(),
             'today_surgeries'           => (clone $schedQuery)
                                             ->whereDate('scheduled_at', $today)->count(),
-            'assigned_total'            => (clone $schedQuery)->count(),
-            'assigned_cases'            => (clone $schedQuery)->count(),
-            'upcoming_procedures'       => $schedScheduled + $schedInProgress,
+            'assigned_total'            => $schedTotal,
+            'assigned_cases'            => $schedTotal,
+            'upcoming_procedures'       => $schedScheduled + $schedDelayed + $schedInProgress,
             'preparation_tasks'         => $readinessPendingPrep + $readinessPreparing,
             'pending_readiness_updates' => $readinessPendingPrep + $readinessPreparing,
             'cases_requiring_readiness' => $readinessPendingPrep + $readinessPreparing,
@@ -1631,20 +1694,121 @@ class DashboardController extends Controller
         $reqs  = fn () => DietRequest::visibleTo($user);
         $plans = fn () => DietPlan::visibleTo($user);
 
-        $totalRequests  = $reqs()->count();
-        $pendingCount   = $reqs()->where('status', 'Pending')->count();
-        $activePlans    = $plans()->whereIn('status', ['Active', 'Revised'])->count();
-        $completedToday = $reqs()->where('status', 'Completed')
-                            ->whereDate('updated_at', $today)->count();
-        $completedTotal = $reqs()->where('status', 'Completed')->count();
+        $totalRequests      = $reqs()->count();
+        $pendingCount       = $reqs()->where('status', 'Pending')->count();
+        $acceptedCount      = $reqs()->where('status', 'Accepted')->count();
+        $returnedCount      = $reqs()->where('status', 'Returned for Clarification')->count();
+        $rejectedCount      = $reqs()->where('status', 'Rejected')->count();
+        $cancelledCount     = $reqs()->where('status', 'Cancelled')->count();
+        $discontinuedReqs   = $reqs()->where('status', 'Discontinued')->count();
+        $activePlans        = $plans()->whereIn('status', ['Active', 'Revised'])->count();
+        $draftPlans         = $plans()->where('status', 'Draft')->count();
+        $discontinuedPlans  = $plans()->whereIn('status', ['Discontinued', 'Superseded'])->count();
+        $completedToday     = $reqs()->where('status', 'Completed')
+                                ->whereDate('updated_at', $today)->count();
+        $completedTotal     = $reqs()->where('status', 'Completed')->count();
+
+        $visiblePlanIds = $plans()->pluck('id');
+        $hasDeliveryStatusCol = Schema::hasColumn('meal_schedules', 'delivery_status');
+        $hasPrepStatusCol     = Schema::hasColumn('meal_schedules', 'preparation_status');
+        $hasDelaysTable       = Schema::hasTable('meal_delivery_delays');
+
+        $mealQuery = fn () => MealSchedule::whereIn('diet_plan_id', $visiblePlanIds);
+        $totalMeals = $visiblePlanIds->isEmpty() ? 0 : $mealQuery()->count();
+
+        if ($visiblePlanIds->isEmpty()) {
+            $mealsPending = $mealsPreparing = $mealsReady = $mealsDispatched = $mealsDelivered = $mealsRefused = $mealsFailed = $mealsDelayed = 0;
+        } elseif ($hasPrepStatusCol && $hasDeliveryStatusCol) {
+            $mealsDelivered  = $mealQuery()->where(fn ($q) => $q->where('delivery_status', 'Delivered')->orWhere('is_served', true))->count();
+            $mealsRefused    = $mealQuery()->where('delivery_status', 'Refused')->count();
+            $mealsFailed     = $mealQuery()->where('delivery_status', 'Delivery Failed')->count();
+            $mealsDispatched = $mealQuery()->where('delivery_status', 'Dispatched')->count();
+            $mealsReady      = $mealQuery()->where('preparation_status', 'Ready')
+                ->where('is_served', false)
+                ->where(fn ($q) => $q->whereNull('delivery_status')->orWhereIn('delivery_status', ['Not Dispatched', 'Pending', 'Ready for Delivery']))
+                ->count();
+            $mealsPreparing  = $mealQuery()->where('preparation_status', 'Preparing')->where('is_served', false)->count();
+            $mealsPending    = $mealQuery()->where('preparation_status', 'Not Started')->where('is_served', false)->count();
+            $mealsDelayed    = $hasDelaysTable
+                ? $mealQuery()->whereHas('delays')->count()
+                : $mealQuery()->whereDate('meal_date', '<', $today)->where('is_served', false)->count();
+        } elseif ($hasDeliveryStatusCol) {
+            $mealsDelivered  = $mealQuery()->where(fn ($q) => $q->where('delivery_status', 'Delivered')->orWhere('is_served', true))->count();
+            $mealsRefused    = $mealQuery()->where('delivery_status', 'Refused')->count();
+            $mealsFailed     = $mealQuery()->where('delivery_status', 'Delivery Failed')->count();
+            $mealsDispatched = $mealQuery()->where('delivery_status', 'Dispatched')->count();
+            $mealsReady      = $mealQuery()->where('delivery_status', 'Ready for Delivery')->where('is_served', false)->count();
+            $mealsPreparing  = $mealQuery()->where('delivery_status', 'Preparing')->where('is_served', false)->count();
+            $mealsPending    = $mealQuery()
+                ->where('is_served', false)
+                ->where(fn ($q) => $q->where('delivery_status', 'Pending')->orWhereNull('delivery_status'))
+                ->count();
+            $mealsDelayed    = $mealQuery()
+                ->whereDate('meal_date', '<', $today)
+                ->where('is_served', false)
+                ->where(fn ($q) => $q->whereNull('delivery_status')->orWhere('delivery_status', '!=', 'Delivered'))
+                ->count();
+        } else {
+            $mealsDelivered  = $mealQuery()->where('is_served', true)->count();
+            $mealsPending    = $mealQuery()->where('is_served', false)->count();
+            $mealsPreparing  = $mealsReady = $mealsDispatched = $mealsRefused = $mealsFailed = 0;
+            $mealsDelayed    = $mealQuery()->whereDate('meal_date', '<', $today)->where('is_served', false)->count();
+        }
+
+        $mealsHeldNpo = ($visiblePlanIds->isEmpty() || ! $hasDeliveryStatusCol)
+            ? 0
+            : $mealQuery()->where('delivery_status', 'Held (NPO)')->count();
+
+        $mealsScheduled = $visiblePlanIds->isEmpty()
+            ? 0
+            : $mealQuery()
+                ->where('is_served', false)
+                ->when($hasDeliveryStatusCol, fn ($q) => $q->where(fn ($sq) => $sq->whereNull('delivery_status')->orWhereNotIn('delivery_status', ['Delivered', 'Refused', 'Delivery Failed', 'Held (NPO)'])))
+                ->count();
+
+        $coordinatedPlans = Schema::hasColumn('diet_plans', 'coordination_status')
+            ? $plans()->whereIn('status', ['Active', 'Revised'])->whereNotNull('coordination_status')->count()
+            : 0;
+
+        $hasNpoCol = Schema::hasColumn('diet_requests', 'is_npo');
+        $activeNpoOrders = $reqs()
+            ->whereIn('status', ['Pending', 'Accepted', 'Active'])
+            ->where(function ($q) use ($hasNpoCol) {
+                if ($hasNpoCol) {
+                    $q->where('is_npo', true)->orWhere('diet_type', DietRequest::NPO_DIET_TYPE)->orWhere('diet_type', 'NPO');
+                } else {
+                    $q->where('diet_type', DietRequest::NPO_DIET_TYPE)->orWhere('diet_type', 'NPO');
+                }
+            })
+            ->count();
 
         $stats = [
-            'total_requests'  => $totalRequests,
-            'pending'         => $pendingCount,
-            'active_plans'    => $activePlans,
-            'completed_today' => $completedToday,
-            'completed_total' => $completedTotal,
-            'in_progress'     => $reqs()->where('status', 'Active')->count(),
+            'total_requests'     => $totalRequests,
+            'pending'            => $pendingCount,
+            'accepted'           => $acceptedCount,
+            'returned'           => $returnedCount,
+            'rejected'           => $rejectedCount,
+            'cancelled'          => $cancelledCount,
+            'discontinued_reqs'  => $discontinuedReqs,
+            'active_plans'       => $activePlans,
+            'draft_plans'        => $draftPlans,
+            'discontinued_plans' => $discontinuedPlans,
+            'completed_today'    => $completedToday,
+            'completed_total'    => $completedTotal,
+            'in_progress'        => $reqs()->where('status', 'Active')->count(),
+            'total_meals'        => $totalMeals,
+            'meals_scheduled'    => $mealsScheduled,
+            'meals_held_npo'     => $mealsHeldNpo,
+            'coordinated_plans'  => $coordinatedPlans,
+            'active_npo_orders'  => $activeNpoOrders,
+            'meals_pending'      => $mealsPending,
+            'meals_preparing'    => $mealsPreparing,
+            'meals_ready'        => $mealsReady,
+            'meals_dispatched'   => $mealsDispatched,
+            'meals_delivered'    => $mealsDelivered,
+            'meals_refused'      => $mealsRefused,
+            'meals_failed'       => $mealsFailed,
+            'meals_delayed'      => $mealsDelayed,
         ];
 
         $recentRequests  = $reqs()->with('patient', 'doctor')
@@ -1662,5 +1826,141 @@ class DashboardController extends Controller
         ];
 
         return view('dashboard.diet', compact('stats', 'recentRequests', 'activePlansList', 'dietTrend6m', 'dietTrend12m', 'dietStatusBreakdown'));
+    }
+
+    /**
+     * Doctor-only Pharmacy Overview: scoped strictly to the authenticated Doctor's own prescriptions.
+     * Exposes ZERO pharmacy stock, low-stock, valuation, PO, sales, adjustment, or supplier data.
+     */
+    private function renderDoctorPharmacyDashboard(User $doctor, ?string $dateFrom, ?string $dateTo): \Illuminate\View\View
+    {
+        $rxQuery = Prescription::where('doctor_id', $doctor->id);
+        if ($dateFrom) {
+            $rxQuery->whereDate('created_at', '>=', $dateFrom);
+        }
+        if ($dateTo) {
+            $rxQuery->whereDate('created_at', '<=', $dateTo);
+        }
+
+        $totalPrescriptions  = (clone $rxQuery)->whereIn('status', Prescription::OPERATIONAL_STATUSES)->count();
+        $partiallyDispensed  = (clone $rxQuery)->where('status', Prescription::STATUS_PENDING)->whereHas('items.dispensingRecords')->count();
+        $pendingOnly         = (clone $rxQuery)->where('status', Prescription::STATUS_PENDING)->whereDoesntHave('items.dispensingRecords')->count();
+        $dispensedTotal      = (clone $rxQuery)->where('status', Prescription::STATUS_DISPENSED)->count();
+
+        $stats = [
+            'total_prescriptions'   => $totalPrescriptions,
+            'pending_prescriptions' => $pendingOnly,
+            'partially_dispensed'   => $partiallyDispensed,
+            'dispensed_total'       => $dispensedTotal,
+        ];
+
+        $recentPrescriptions = (clone $rxQuery)
+            ->with(['patient', 'items.dispensingRecords'])
+            ->latest()
+            ->take(15)
+            ->get();
+
+        return view('dashboard.pharmacy_doctor', compact('stats', 'recentPrescriptions'));
+    }
+
+    /**
+     * Admin & Super Admin Read-Only Pharmacy Monitoring Overview.
+     */
+    private function renderMonitoringPharmacyDashboard(User $user, string $today, ?string $dateFrom, ?string $dateTo): \Illuminate\View\View
+    {
+        $isSuperAdmin = $user->hasRole('super_admin');
+
+        $rxQuery = Prescription::query();
+        if ($dateFrom) {
+            $rxQuery->whereDate('created_at', '>=', $dateFrom);
+        }
+        if ($dateTo) {
+            $rxQuery->whereDate('created_at', '<=', $dateTo);
+        }
+
+        $totalPrescriptions = (clone $rxQuery)->whereIn('status', Prescription::OPERATIONAL_STATUSES)->count();
+        $partiallyDispensed = (clone $rxQuery)->where('status', Prescription::STATUS_PENDING)->whereHas('items.dispensingRecords')->count();
+        $pendingCount       = (clone $rxQuery)->where('status', Prescription::STATUS_PENDING)->count();
+        $dispensedTotal     = (clone $rxQuery)->where('status', Prescription::STATUS_DISPENSED)->count();
+        $dispensedToday     = class_exists(DispensingRecord::class)
+            ? DispensingRecord::whereDate('created_at', $today)->count()
+            : 0;
+
+        $totalProducts = 0;
+        $lowStockCount = 0;
+        $outOfStockCount = 0;
+        $stockAlerts = collect();
+
+        try {
+            /** @var MedicationStockProviderInterface $stockProvider */
+            $stockProvider = app(MedicationStockProviderInterface::class);
+            $allStock = collect($stockProvider->getAllMedicationStock());
+            $mapped = $allStock->map(function ($item) {
+                $qty = (int) $item->availableQuantity;
+                $stockKey = $qty <= 0 ? 'out' : ($qty <= 20 ? 'low' : 'in_stock');
+
+                return [
+                    'name'      => $item->medicationName,
+                    'qty'       => $qty,
+                    'stock_key' => $stockKey,
+                ];
+            });
+
+            $totalProducts   = Schema::hasTable('pharmacy_products')
+                ? \App\Models\PharmacyProduct::count()
+                : $mapped->count();
+            $lowStockCount   = $mapped->where('stock_key', 'low')->count();
+            $outOfStockCount = $mapped->where('stock_key', 'out')->count();
+            $stockAlerts     = $mapped->whereIn('stock_key', ['out', 'low'])->sortBy('qty')->take(8)->values();
+        } catch (\Throwable $e) {
+            Log::error('Pharmacy monitoring stock provider failure: ' . $e->getMessage());
+        }
+
+        $pendingPOs = Schema::hasTable('pharmacy_order_requests')
+            ? \App\Models\PharmacyOrderRequest::whereIn('status', ['Draft', 'Submitted', 'Under Review'])->count()
+            : 0;
+
+        $salesToday = 0.0;
+        $salesTodayCount = 0;
+        if (class_exists(PharmacyPosTransaction::class) && Schema::hasTable('pharmacy_pos_transactions')) {
+            $posToday = PharmacyPosTransaction::where('status', 'Completed')->whereDate('transacted_at', $today);
+            $salesToday = (float) (clone $posToday)->sum('grand_total');
+            $salesTodayCount = (clone $posToday)->count();
+        }
+
+        $stats = [
+            'total_prescriptions'     => $totalPrescriptions,
+            'pending_prescriptions'   => $pendingCount,
+            'partially_dispensed'     => $partiallyDispensed,
+            'dispensed_total'         => $dispensedTotal,
+            'dispensed_today'         => $dispensedToday,
+            'total_products'          => $totalProducts,
+            'low_stock'               => $lowStockCount,
+            'out_of_stock'            => $outOfStockCount,
+            'pending_purchase_orders' => $pendingPOs,
+            'sales_today'             => $salesToday,
+            'sales_today_count'       => $salesTodayCount,
+        ];
+
+        $recentPrescriptions = (clone $rxQuery)
+            ->with(['patient', 'doctor', 'items.dispensingRecords'])
+            ->latest()
+            ->take(10)
+            ->get();
+
+        $recentPharmacyLogs = ActivityLog::with('user')
+            ->where('module', 'Pharmacy')
+            ->orderByDesc('logged_at')
+            ->orderByDesc('id')
+            ->take(8)
+            ->get();
+
+        return view('dashboard.pharmacy_monitoring', compact(
+            'isSuperAdmin',
+            'stats',
+            'recentPrescriptions',
+            'stockAlerts',
+            'recentPharmacyLogs'
+        ));
     }
 }

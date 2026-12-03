@@ -15,15 +15,10 @@
         </div>
         <div>
             <h1 class="pms-top-title">Medical Technologist Workspace</h1>
-            <p class="pms-top-sub">Unified laboratory queue, specimen tracking, critical alerts, and result verification.</p>
+            <p class="pms-top-sub">Laboratory request queue, Specimen ID identification, critical alerts, and result verification.</p>
         </div>
     </div>
     <div class="pms-top-actions">
-        @if(auth()->user()?->hasAnyRole(['med-tech', 'admin', 'super_admin']))
-            <a href="{{ route('lab.specimens.index') }}" class="btn btn-sm btn-outline-primary">
-                <i class="bi bi-droplet-half me-1"></i>Specimen Tracking
-            </a>
-        @endif
         <a href="{{ route('lab.alerts.index') }}" class="btn btn-sm btn-outline-danger">
             <i class="bi bi-exclamation-octagon me-1"></i>Critical Alerts
             @if(($stats['critical_alerts'] ?? 0) > 0)
@@ -47,7 +42,7 @@
         <span class="pms-kpi-link tone-amber">Open Queue <i class="bi bi-arrow-right"></i></span>
     </a>
 
-    <a href="{{ auth()->user()?->hasAnyRole(['med-tech', 'admin', 'super_admin']) ? route('lab.specimens.index', ['status' => 'Awaiting Specimen']) : route('lab.requests.index', ['specimen_status' => 'Awaiting Specimen']) }}" class="pms-kpi-card tone-slate">
+    <a href="{{ route('lab.requests.index', ['specimen_status' => 'Awaiting Specimen']) }}" class="pms-kpi-card tone-slate">
         <div>
             <div class="pms-kpi-icon tone-slate"><i class="bi bi-droplet"></i></div>
             <div class="pms-kpi-label">Awaiting Specimens</div>
@@ -56,7 +51,7 @@
         <span class="pms-kpi-link tone-slate">Pending Arrival <i class="bi bi-arrow-right"></i></span>
     </a>
 
-    <a href="{{ auth()->user()?->hasAnyRole(['med-tech', 'admin', 'super_admin']) ? route('lab.specimens.index', ['status' => 'Received']) : route('lab.requests.index') }}" class="pms-kpi-card tone-blue">
+    <a href="{{ route('lab.requests.index', ['specimen_status' => 'Accepted']) }}" class="pms-kpi-card tone-blue">
         <div>
             <div class="pms-kpi-icon tone-blue"><i class="bi bi-inbox-fill"></i></div>
             <div class="pms-kpi-label">Specimens Received</div>
@@ -65,7 +60,7 @@
         <span class="pms-kpi-link tone-blue">Received / Accepted <i class="bi bi-arrow-right"></i></span>
     </a>
 
-    <a href="{{ auth()->user()?->hasAnyRole(['med-tech', 'admin', 'super_admin']) ? route('lab.specimens.index', ['status' => 'Rejected']) : route('lab.requests.index') }}" class="pms-kpi-card tone-red">
+    <a href="{{ route('lab.requests.index', ['specimen_status' => 'Rejected']) }}" class="pms-kpi-card tone-red">
         <div>
             <div class="pms-kpi-icon tone-red"><i class="bi bi-x-octagon-fill"></i></div>
             <div class="pms-kpi-label">Specimens Rejected</div>

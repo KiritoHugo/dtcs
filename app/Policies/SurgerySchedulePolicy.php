@@ -12,17 +12,13 @@ class SurgerySchedulePolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->hasAnyRole(['doctor', 'or-coordinator', 'or-staff', 'admin', 'super_admin']);
+        return $user->hasAnyRole(['or-coordinator', 'or-staff', 'admin', 'super_admin']);
     }
 
     public function view(User $user, SurgerySchedule $surgerySchedule): bool
     {
         if ($user->hasAnyRole(['or-coordinator', 'admin', 'super_admin'])) {
             return true;
-        }
-
-        if ($user->hasRole('doctor')) {
-            return $surgerySchedule->isAssignedToUser($user);
         }
 
         if ($user->hasRole('or-staff')) {
@@ -115,5 +111,75 @@ class SurgerySchedulePolicy
         }
 
         return false;
+    }
+
+    /**
+     * Only OR Coordinators may cancel an unstarted OR schedule (Scheduled, Delayed, or Postponed).
+     */
+    public function cancel(User $user, SurgerySchedule $surgerySchedule): bool
+    {
+        if (! in_array($surgerySchedule->status, ['Scheduled', 'Delayed', 'Postponed'], true)) {
+            return false;
+        }
+
+        return $user->hasRole('or-coordinator');
+    }
+
+    /**
+     * Only OR Coordinators may postpone and propose a replacement schedule for a Scheduled or Delayed surgery
+     * whose linked clinical SurgeryRequest has not been Cancelled, Rejected, or Completed.
+     */
+    public function postpone(User $user, SurgerySchedule $surgerySchedule): bool
+    {
+        if (! in_array($surgerySchedule->status, ['Scheduled', 'Delayed'], true)) {
+            return false;
+        }
+
+        $reqStatus = $surgerySchedule->surgeryRequest?->status;
+        if ($reqStatus !== null && in_array($reqStatus, ['Cancelled', 'Completed', 'Rejected'], true)) {
+            return false;
+        }
+
+        return $user->hasRole('or-coordinator');
+    }
+
+    /**
+     * Authorized SORS Staff (OR Coordinators and assigned OR Staff) may report same-day delays
+     * on active unstarted schedules (Scheduled or Delayed).
+     */
+    public function reportDelay(User $user, SurgerySchedule $surgerySchedule): bool
+    {
+        if (! in_array($surgerySchedule->status, ['Scheduled', 'Delayed'], true)) {
+            return false;
+        }
+
+        if ($user->hasRole('or-coordinator')) {
+            return true;
+        }
+
+        if ($user->hasRole('or-staff')) {
+            $team = $surgerySchedule->surgicalTeam;
+            return $team !== null && $team->members()->where('user_id', $user->id)->exists();
+        }
+
+        return false;
+    }
+
+    /**
+     * Hospital administrative approval of OR schedules is reserved for Admin only,
+     * strictly separate from SORS operational readiness/preparation and clinical authority.
+     * Rejected, Postponed, Completed, and Cancelled schedules cannot be approved without explicit resubmission.
+     */
+    public function approve(User $user, SurgerySchedule $surgerySchedule): bool
+    {
+        if (in_array($surgerySchedule->status, ['Completed', 'Cancelled', 'Postponed'], true)) {
+            return false;
+        }
+
+        if ($surgerySchedule->effective_approval_status === 'Rejected') {
+            return false;
+        }
+
+        return $user->hasRole('admin');
     }
 }

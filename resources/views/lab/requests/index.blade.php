@@ -32,7 +32,9 @@
             <a href="{{ route('lab.requests.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-circle me-1"></i>New Request</a>
         @endif
         @if(auth()->user()->hasAnyRole(['med-tech', 'admin', 'super_admin']))
-            <a href="{{ route('lab.specimens.index') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-droplet-half me-1"></i>Specimen Tracking</a>
+            <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#identifySpecimenModal">
+                <i class="bi bi-search me-1"></i>Identify Specimen
+            </button>
         @endif
     </div>
     <div class="card-body p-0">
@@ -45,8 +47,6 @@
                         <th>Doctor</th>
                         <th>Tests</th>
                         <th>Priority</th>
-                        <th>Specimen Type</th>
-                        <th>Specimen Status</th>
                         <th>Request Status</th>
                         <th>Date</th>
                         <th>Actions</th>
@@ -68,10 +68,6 @@
                     <td>{{ $req->doctor->name }}</td>
                     <td><span class="badge bg-info text-dark">{{ $req->items->count() }} test(s)</span></td>
                     <td><span class="badge bg-{{ $req->priority==='STAT'?'danger':($req->priority==='Urgent'?'warning text-dark':'secondary') }}">{{ $req->priority }}</span></td>
-                    <td>{{ $req->specimen_type }}</td>
-                    <td>
-                        <span class="badge {{ $req->specimen_summary_badge_class }}">{{ $req->specimen_summary_status }}</span>
-                    </td>
                     <td><span class="badge bg-{{ $req->statusBadge }}">{{ $req->status }}</span></td>
                     <td><small>{{ $req->requested_at->format('M d, Y H:i') }}</small></td>
                     <td>
@@ -95,6 +91,16 @@
                                     'target' => '_blank'
                                 ],
                             ];
+                            if (auth()->user()->hasRole('med-tech') && !in_array($req->status, ['Completed', 'Cancelled'], true)) {
+                                $rowActions[] = [
+                                    'type' => 'link',
+                                    'url' => route('lab.requests.show', $req) . '#specimens-section',
+                                    'title' => 'Proceed to Testing',
+                                    'icon' => 'bi-play-circle',
+                                    'btn_class' => 'action-edit',
+                                    'text_class' => 'text-success'
+                                ];
+                            }
                             if ($req->status === 'Pending' && auth()->user()->hasRole('doctor')) {
                                 $rowActions[] = [
                                     'type' => 'link',
@@ -116,7 +122,7 @@
                     </td>
                 </tr>
                 @empty
-                <tr><td colspan="10" class="text-center py-4 text-muted">No lab requests found.</td></tr>
+                <tr><td colspan="8" class="text-center py-4 text-muted">No lab requests found.</td></tr>
                 @endforelse
                 </tbody>
             </table>
@@ -128,6 +134,10 @@
         @endif
     </div>
 </div>
+
+@if(auth()->user()->hasAnyRole(['med-tech', 'admin', 'super_admin']))
+    @include('lab.requests._identify_specimen_modal')
+@endif
 
 @push('scripts')
 <script>

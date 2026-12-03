@@ -28,7 +28,13 @@
                 <tr>
                     <td class="fw-semibold">{{ $result->requestItem->labTest->name }}</td>
                     <td>{{ $result->requestItem->labRequest->patient->last_name ?? '-' }}<br><small class="text-muted">{{ $result->requestItem->labRequest->request_no }}</small></td>
-                    <td>{{ $result->result_value }}</td>
+                    @php $rowPresentation = $result->presentation(); @endphp
+                    <td>
+                        {{ $rowPresentation['display'] }}
+                        @if(! $rowPresentation['format_valid'])
+                            <i class="bi bi-exclamation-triangle-fill text-warning ms-1" title="Value does not match the Test Catalog result format — review required"></i>
+                        @endif
+                    </td>
                     <td>{{ Str::limit($result->remarks, 40) }}</td>
                     <td><span class="badge bg-{{ $result->statusBadge }}">{{ $result->status }}</span></td>
                     <td>{{ $result->technologist?->name ?? '—' }}</td>

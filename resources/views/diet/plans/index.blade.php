@@ -57,55 +57,66 @@
         box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     }
 
-    .dnms-tabs-scroll {
-        overflow-x: auto;
-        max-width: 100%;
-        -webkit-overflow-scrolling: touch;
-        scrollbar-width: thin;
-    }
-
-    #dnms-workflow-tabs {
-        display: inline-flex;
-        flex-wrap: nowrap;
-        align-items: center;
-        gap: 0.25rem;
-        background: var(--dnms-surface-alt);
-        border: 1px solid var(--dnms-border);
-        border-radius: 0.5rem;
-        padding: 0.25rem;
-        margin: 0;
-    }
-
-    #dnms-workflow-tabs .nav-item {
-        flex: 0 0 auto;
-    }
-
-    #dnms-workflow-tabs .nav-link {
+    .dnms-filter-dropdown-btn {
         display: inline-flex;
         align-items: center;
-        gap: 0.45rem;
-        padding: 0.4rem 0.75rem;
-        border-radius: 0.375rem;
+        gap: 0.5rem;
+        height: 2.25rem;
+        padding: 0 0.875rem;
+        border-radius: 0.5rem !important;
         font-size: 0.8125rem;
-        font-weight: 500;
-        line-height: 1.25;
-        color: var(--dnms-text-secondary) !important;
-        background: transparent !important;
-        border: 1px solid transparent !important;
+        font-weight: 600;
+        background: var(--dnms-surface-alt) !important;
+        border: 1px solid var(--dnms-border-strong) !important;
+        color: var(--dnms-text) !important;
         white-space: nowrap;
         transition: all 0.15s ease;
     }
 
-    #dnms-workflow-tabs .nav-link:hover {
-        color: var(--dnms-text) !important;
+    .dnms-filter-dropdown-btn:hover,
+    .dnms-filter-dropdown-btn:focus,
+    .dnms-filter-dropdown-btn.show {
+        border-color: var(--dnms-teal) !important;
         background: var(--dnms-surface) !important;
+        color: var(--dnms-teal) !important;
+        box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12) !important;
     }
 
-    #dnms-workflow-tabs .nav-link.active {
+    .dnms-filter-dropdown-menu {
+        min-width: 245px;
+        padding: 0.35rem;
+        border-radius: 0.65rem !important;
+        border: 1px solid var(--dnms-border) !important;
+        background: var(--dnms-surface) !important;
+        box-shadow: 0 10px 25px rgba(15, 23, 42, 0.1) !important;
+    }
+
+    .dnms-filter-dropdown-menu .dropdown-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.45rem 0.65rem;
+        border-radius: 0.4rem;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: var(--dnms-text-secondary) !important;
+    }
+
+    .dnms-filter-dropdown-menu .dropdown-item:hover {
+        background: var(--dnms-surface-alt) !important;
+        color: var(--dnms-text) !important;
+    }
+
+    .dnms-filter-dropdown-menu .dropdown-item.active {
         background: var(--dnms-teal) !important;
         color: #ffffff !important;
         font-weight: 600;
-        box-shadow: 0 1px 2px rgba(15, 118, 110, 0.25);
+    }
+
+    .dnms-filter-dropdown-menu .dropdown-item.active .dnms-tab-count {
+        background: rgba(255, 255, 255, 0.22) !important;
+        color: #ffffff !important;
     }
 
     .dnms-tab-count {
@@ -132,11 +143,6 @@
     .dnms-tab-count.dnms-tab-count-pending {
         background: #fef3c7 !important;
         color: #92400e !important;
-    }
-
-    #dnms-workflow-tabs .nav-link.active .dnms-tab-count {
-        background: rgba(255, 255, 255, 0.22) !important;
-        color: #ffffff !important;
     }
 
     /* ── Primary Workspace Buttons ── */
@@ -195,18 +201,27 @@
         border: 1px solid var(--dnms-border) !important;
         border-radius: 0.75rem !important;
         box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
-        overflow: hidden;
+        overflow: visible;
     }
 
     .dnms-workspace .dnms-card-header {
         background: var(--dnms-surface) !important;
         border-bottom: 1px solid var(--dnms-border) !important;
+        border-top-left-radius: 0.75rem !important;
+        border-top-right-radius: 0.75rem !important;
         padding: 0.875rem 1.125rem;
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 0.75rem 1rem;
+    }
+
+    .dnms-header-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
     }
 
     .dnms-section-heading {
@@ -621,71 +636,61 @@
 @endphp
 
 <div class="dnms-workspace">
-    {{-- ── Workflow Summary Tabs & Primary Actions Toolbar ── --}}
-    <div class="dnms-toolbar">
-        <div class="dnms-tabs-scroll">
-            <ul class="nav nav-pills" id="dnms-workflow-tabs" role="tablist" aria-label="Diet workflow status filters">
-                <li class="nav-item" role="presentation">
-                    <a class="nav-link {{ $activeStatus === '' && $activeTab !== 'pending' ? 'active' : '' }}"
-                       href="{{ route('diet.plans.index') }}">
-                        <i class="bi bi-layers"></i>
-                        <span>All Plans &amp; Requests</span>
-                        <span class="badge dnms-tab-count">{{ $counts['all'] }}</span>
-                    </a>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <a class="nav-link {{ $activeTab === 'pending' ? 'active' : '' }}"
-                       href="{{ route('diet.plans.index', ['tab' => 'pending']) }}#pending-requests-section">
-                        <i class="bi bi-hourglass-split"></i>
-                        <span>Pending Requests</span>
-                        <span class="badge dnms-tab-count {{ $counts['pending'] > 0 ? 'dnms-tab-count-pending' : '' }}">{{ $counts['pending'] }}</span>
-                    </a>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <a class="nav-link {{ $activeStatus === 'Active' ? 'active' : '' }}"
-                       href="{{ route('diet.plans.index', ['status' => 'Active']) }}">
-                        <i class="bi bi-check2-circle"></i>
-                        <span>Active Plans</span>
-                        <span class="badge dnms-tab-count">{{ $counts['Active'] }}</span>
-                    </a>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <a class="nav-link {{ $activeStatus === 'Revised' ? 'active' : '' }}"
-                       href="{{ route('diet.plans.index', ['status' => 'Revised']) }}">
-                        <i class="bi bi-arrow-repeat"></i>
-                        <span>Revised Plans</span>
-                        <span class="badge dnms-tab-count">{{ $counts['Revised'] }}</span>
-                    </a>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <a class="nav-link {{ $activeStatus === 'Completed' ? 'active' : '' }}"
-                       href="{{ route('diet.plans.index', ['status' => 'Completed']) }}">
-                        <i class="bi bi-archive"></i>
-                        <span>Completed Plans</span>
-                        <span class="badge dnms-tab-count">{{ $counts['Completed'] }}</span>
-                    </a>
-                </li>
-            </ul>
-        </div>
-
-        <div class="dnms-primary-actions">
-            @can('create', \App\Models\DietRequest::class)
-                <a href="{{ route('diet.requests.create') }}" class="btn dnms-btn dnms-btn-outline">
-                    <i class="bi bi-journal-plus"></i>
-                    <span>New Diet Request</span>
-                </a>
-            @endcan
-            @can('create', \App\Models\DietPlan::class)
-                <a href="{{ route('diet.plans.create') }}" class="btn dnms-btn dnms-btn-primary">
-                    <i class="bi bi-plus-circle"></i>
-                    <span>New Diet Plan</span>
-                </a>
-            @endcan
-        </div>
-    </div>
+    {{-- ── Workflow Filter Dropdown & Primary Actions Toolbar ── --}}
+    @php
+        $workflowOptions = [
+            [
+                'key'    => 'all',
+                'label'  => 'All Plans & Requests',
+                'icon'   => 'bi-layers',
+                'href'   => route('diet.plans.index'),
+                'count'  => $counts['all'],
+                'active' => $activeStatus === '' && $activeTab !== 'pending',
+                'pendingBadge' => false,
+            ],
+            [
+                'key'    => 'pending',
+                'label'  => 'Pending Requests',
+                'icon'   => 'bi-hourglass-split',
+                'href'   => route('diet.plans.index', ['tab' => 'pending']) . '#pending-requests-section',
+                'count'  => $counts['pending'],
+                'active' => $activeTab === 'pending',
+                'pendingBadge' => $counts['pending'] > 0,
+            ],
+            [
+                'key'    => 'Active',
+                'label'  => 'Active Plans',
+                'icon'   => 'bi-check2-circle',
+                'href'   => route('diet.plans.index', ['status' => 'Active']),
+                'count'  => $counts['Active'],
+                'active' => $activeStatus === 'Active',
+                'pendingBadge' => false,
+            ],
+            [
+                'key'    => 'Revised',
+                'label'  => 'Revised Plans',
+                'icon'   => 'bi-arrow-repeat',
+                'href'   => route('diet.plans.index', ['status' => 'Revised']),
+                'count'  => $counts['Revised'],
+                'active' => $activeStatus === 'Revised',
+                'pendingBadge' => false,
+            ],
+            [
+                'key'    => 'Completed',
+                'label'  => 'Completed Plans',
+                'icon'   => 'bi-archive',
+                'href'   => route('diet.plans.index', ['status' => 'Completed']),
+                'count'  => $counts['Completed'],
+                'active' => $activeStatus === 'Completed',
+                'pendingBadge' => false,
+            ],
+        ];
+        $currentWorkflowOption = collect($workflowOptions)->firstWhere('active', true) ?? $workflowOptions[0];
+        $showPendingSection = ($activeStatus === '' || $activeTab === 'pending');
+    @endphp
 
     {{-- ── Section 1: Pending Diet Requests Awaiting a Diet Plan ── --}}
-    @if($activeStatus === '' || $activeTab === 'pending')
+    @if($showPendingSection)
     <div class="card dnms-card" id="pending-requests-section">
         <div class="card-header dnms-card-header">
             <div class="dnms-section-heading">
@@ -697,6 +702,50 @@
                     <span class="dnms-badge dnms-badge-Pending">{{ isset($pendingRequests) ? $pendingRequests->count() : 0 }}</span>
                 </div>
                 <p class="dnms-section-subtitle">Select an eligible pending request below to record a nutrition assessment and create a therapeutic diet plan.</p>
+            </div>
+
+            <div class="dnms-header-controls">
+                <div class="dropdown" id="dnms-workflow-tabs">
+                    <button class="btn dropdown-toggle dnms-filter-dropdown-btn"
+                            type="button"
+                            id="dnmsWorkflowFilterDropdown"
+                            data-bs-toggle="dropdown"
+                            aria-expanded="false"
+                            aria-label="Diet workflow status filters">
+                        <i class="bi {{ $currentWorkflowOption['icon'] }}"></i>
+                        <span>{{ $currentWorkflowOption['label'] }}</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end dnms-filter-dropdown-menu" aria-labelledby="dnmsWorkflowFilterDropdown">
+                        @foreach($workflowOptions as $opt)
+                            <li>
+                                <a class="dropdown-item {{ $opt['active'] ? 'active' : '' }}" href="{{ $opt['href'] }}">
+                                    <span class="d-inline-flex align-items-center gap-2">
+                                        <i class="bi {{ $opt['icon'] }}"></i>
+                                        <span>{{ $opt['label'] }}</span>
+                                    </span>
+                                    <span class="badge dnms-tab-count {{ $opt['pendingBadge'] ? 'dnms-tab-count-pending' : '' }}">
+                                        {{ $opt['count'] }}
+                                    </span>
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+
+                <div class="dnms-primary-actions">
+                    @can('create', \App\Models\DietRequest::class)
+                        <a href="{{ route('diet.requests.create') }}" class="btn dnms-btn dnms-btn-outline">
+                            <i class="bi bi-journal-plus"></i>
+                            <span>New Diet Request</span>
+                        </a>
+                    @endcan
+                    @can('create', \App\Models\DietPlan::class)
+                        <a href="{{ route('diet.plans.create') }}" class="btn dnms-btn dnms-btn-primary">
+                            <i class="bi bi-plus-circle"></i>
+                            <span>New Diet Plan</span>
+                        </a>
+                    @endcan
+                </div>
             </div>
         </div>
         <div class="card-body p-0">
@@ -826,8 +875,43 @@
                 </div>
             </div>
 
-            {{-- Search & Status Filters --}}
-            <form class="dnms-filter-form" method="GET" id="filter-form" role="search" aria-label="Filter therapeutic diet plans">
+            {{-- Search, Workflow Dropdown (when Section 1 hidden) & Status Filters --}}
+            <div class="dnms-header-controls">
+                @if(!$showPendingSection)
+                    <div class="dropdown" id="dnms-workflow-tabs">
+                        <button class="btn dropdown-toggle dnms-filter-dropdown-btn"
+                                type="button"
+                                id="dnmsWorkflowFilterDropdownPlans"
+                                data-bs-toggle="dropdown"
+                                aria-expanded="false"
+                                aria-label="Diet workflow status filters">
+                            <i class="bi {{ $currentWorkflowOption['icon'] }}"></i>
+                            <span>{{ $currentWorkflowOption['label'] }}</span>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end dnms-filter-dropdown-menu" aria-labelledby="dnmsWorkflowFilterDropdownPlans">
+                            @foreach($workflowOptions as $opt)
+                                <li>
+                                    <a class="dropdown-item {{ $opt['active'] ? 'active' : '' }}" href="{{ $opt['href'] }}">
+                                        <span class="d-inline-flex align-items-center gap-2">
+                                            <i class="bi {{ $opt['icon'] }}"></i>
+                                            <span>{{ $opt['label'] }}</span>
+                                        </span>
+                                        <span class="badge dnms-tab-count {{ $opt['pendingBadge'] ? 'dnms-tab-count-pending' : '' }}">
+                                            {{ $opt['count'] }}
+                                        </span>
+                                    </a>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                    @can('create', \App\Models\DietPlan::class)
+                        <a href="{{ route('diet.plans.create') }}" class="btn dnms-btn dnms-btn-primary">
+                            <i class="bi bi-plus-circle"></i>
+                            <span>New Diet Plan</span>
+                        </a>
+                    @endcan
+                @endif
+                <form class="dnms-filter-form" method="GET" id="filter-form" role="search" aria-label="Filter therapeutic diet plans">
                 <div class="dnms-search-wrap">
                     <i class="bi bi-search dnms-search-icon"></i>
                     <input type="text"
@@ -855,6 +939,7 @@
                     </a>
                 @endif
             </form>
+            </div>
         </div>
 
         <div class="card-body p-0">
@@ -869,6 +954,7 @@
                             <th>Created By</th>
                             <th>Daily Calories</th>
                             <th>Duration</th>
+                            <th>Meal Schedule</th>
                             <th>Status</th>
                             <th class="text-end">Actions</th>
                         </tr>
@@ -909,6 +995,31 @@
                             </span>
                         </td>
                         <td class="dnms-cell-nowrap">
+                            @php
+                                $totalM  = (int) ($plan->total_meals_count ?? 0);
+                                $heldM   = (int) ($plan->held_npo_meals_count ?? 0);
+                            @endphp
+                            @if($totalM > 0)
+                                <span class="badge bg-light text-dark border" style="font-size: 0.72rem;">
+                                    {{ $totalM }} Scheduled {{ $totalM === 1 ? 'Meal' : 'Meals' }}
+                                </span>
+                                @if($heldM > 0)
+                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1" style="font-size: 0.68rem;">
+                                        {{ $heldM }} Held (NPO)
+                                    </span>
+                                @endif
+                            @else
+                                <span class="text-muted small">No meals scheduled</span>
+                            @endif
+                            @if($plan->coordination_status)
+                                <div class="mt-1">
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.66rem;">
+                                        {{ $plan->coordination_status }}
+                                    </span>
+                                </div>
+                            @endif
+                        </td>
+                        <td class="dnms-cell-nowrap">
                             <span class="dnms-badge dnms-badge-{{ $plan->status }}">
                                 <span class="dnms-badge-dot"></span>
                                 {{ $plan->status }}
@@ -942,7 +1053,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="9" class="text-center py-4 text-muted">
+                        <td colspan="10" class="text-center py-4 text-muted">
                             No diet plans found matching the current filter.
                         </td>
                     </tr>
@@ -957,6 +1068,147 @@
             @endif
         </div>
     </div>
+
+    {{-- ── Section 3: Integrated Current Patient Diet List & Dietary Coordination ── --}}
+    @if(isset($activeDietListPlans) || isset($activeNpoOrders))
+    <div class="card dnms-card" id="dietary-coordination-list">
+        <div class="card-header dnms-card-header">
+            <div class="dnms-section-heading">
+                <div class="dnms-section-title-row">
+                    <h2 class="dnms-section-title">
+                        <i class="bi bi-card-checklist" style="color: var(--dnms-teal);"></i>
+                        <span>Current Patient Diet List &amp; Dietary Coordination</span>
+                    </h2>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle">
+                        {{ ($activeDietListPlans?->count() ?? 0) }} Active Plan(s)
+                    </span>
+                    @if(($activeNpoOrders?->count() ?? 0) > 0)
+                        <span class="badge bg-danger">
+                            {{ $activeNpoOrders->count() }} Active NPO Restriction(s)
+                        </span>
+                    @endif
+                </div>
+                <p class="dnms-section-subtitle">
+                    Active patient diet types, NPO safety holds, allergies, restrictions, and coordination status for the hospital's existing food service process.
+                </p>
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle dnms-table">
+                    <thead>
+                        <tr>
+                            <th>Patient &amp; Ward / Bed</th>
+                            <th>Current Diet / NPO Status</th>
+                            <th>Allergies &amp; Restrictions</th>
+                            <th>Meal Schedule &amp; Instructions</th>
+                            <th>Effective Date</th>
+                            <th>Coordination Status</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($activeNpoOrders ?? collect() as $npoOrder)
+                            <tr class="table-danger-subtle">
+                                <td class="dnms-patient-cell">
+                                    <span class="dnms-patient-name">{{ $npoOrder->patient->last_name ?? '—' }}, {{ $npoOrder->patient->first_name ?? '' }}</span>
+                                    <span class="dnms-patient-no">{{ $npoOrder->ward_room_bed ?: ($npoOrder->patient->ward ? $npoOrder->patient->ward . ' ' . $npoOrder->patient->bed_number : 'Outpatient / Unassigned') }}</span>
+                                </td>
+                                <td class="dnms-cell-nowrap">
+                                    <span class="badge bg-danger"><i class="bi bi-shield-exclamation me-1"></i>NPO (Nothing by Mouth)</span>
+                                </td>
+                                <td>
+                                    @if(!empty($npoOrder->all_allergies))
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">{{ implode(', ', $npoOrder->all_allergies) }}</span>
+                                    @else
+                                        <span class="text-muted small">Strict NPO — No oral intake</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <span class="text-danger fw-semibold small">All oral meals held</span>
+                                    @if($npoOrder->npo_coordination_notes)
+                                        <div class="text-muted small">{{ \Illuminate\Support\Str::limit($npoOrder->npo_coordination_notes, 80) }}</div>
+                                    @endif
+                                </td>
+                                <td class="dnms-cell-nowrap small text-muted">
+                                    {{ $npoOrder->effective_at?->format('M d, Y h:i A') ?? $npoOrder->requested_at?->format('M d, Y') }}
+                                </td>
+                                <td class="dnms-cell-nowrap">
+                                    @if($npoOrder->npo_acknowledged_at)
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">NPO Hold Communicated</span>
+                                        <div class="text-muted" style="font-size: 0.72rem;">{{ $npoOrder->npo_acknowledged_at->format('M d, h:i A') }}</div>
+                                    @else
+                                        <span class="badge bg-warning text-dark">Pending NPO Acknowledgement</span>
+                                    @endif
+                                </td>
+                                <td class="dnms-cell-nowrap text-end">
+                                    <a href="{{ route('diet.requests.show', $npoOrder) }}" class="btn btn-xs btn-outline-danger">Review NPO</a>
+                                </td>
+                            </tr>
+                        @endforeach
+
+                        @foreach($activeDietListPlans ?? collect() as $activePlan)
+                            @php $req = $activePlan->dietRequest; @endphp
+                            <tr>
+                                <td class="dnms-patient-cell">
+                                    <span class="dnms-patient-name">{{ $req->patient->last_name ?? '—' }}, {{ $req->patient->first_name ?? '' }}</span>
+                                    <span class="dnms-patient-no">{{ $req->ward_room_bed ?: ($req->patient->ward ? $req->patient->ward . ' ' . $req->patient->bed_number : 'Outpatient / Unassigned') }}</span>
+                                </td>
+                                <td class="dnms-cell-nowrap">
+                                    <span class="dnms-badge dnms-badge-diet">{{ $req->diet_type ?? '—' }}</span>
+                                    @if($req?->food_texture)
+                                        <div class="text-muted" style="font-size: 0.72rem;">{{ $req->food_texture }}</div>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($req && !empty($req->all_allergies))
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle mb-1">Allergy: {{ implode(', ', $req->all_allergies) }}</span>
+                                    @endif
+                                    @if($req && !empty($req->normalized_restrictions))
+                                        <div class="small text-muted">{{ implode(', ', $req->normalized_restrictions) }}</div>
+                                    @elseif(!$req || empty($req->all_allergies))
+                                        <span class="text-muted small">None documented</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <div class="small fw-semibold">{{ $activePlan->mealSchedules->count() }} scheduled meal(s)</div>
+                                    @if($activePlan->preparation_instructions)
+                                        <div class="small text-muted">{{ \Illuminate\Support\Str::limit($activePlan->preparation_instructions, 70) }}</div>
+                                    @endif
+                                </td>
+                                <td class="dnms-cell-nowrap small text-muted">
+                                    {{ $activePlan->start_date?->format('M d, Y') ?? '—' }}
+                                    @if($activePlan->end_date)
+                                        &ndash; {{ $activePlan->end_date->format('M d, Y') }}
+                                    @endif
+                                </td>
+                                <td class="dnms-cell-nowrap">
+                                    @if($activePlan->coordination_status)
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">{{ $activePlan->coordination_status }}</span>
+                                        <div class="text-muted" style="font-size: 0.72rem;">{{ $activePlan->last_coordinated_at?->format('M d, h:i A') }}</div>
+                                    @else
+                                        <span class="badge bg-light text-muted border">Awaiting Coordination</span>
+                                    @endif
+                                </td>
+                                <td class="dnms-cell-nowrap text-end">
+                                    <a href="{{ route('diet.plans.show', $activePlan) }}#dietary-coordination" class="btn btn-xs btn-outline-primary">Coordinate</a>
+                                </td>
+                            </tr>
+                        @endforeach
+
+                        @if(($activeNpoOrders?->isEmpty() ?? true) && ($activeDietListPlans?->isEmpty() ?? true))
+                            <tr>
+                                <td colspan="7" class="text-center py-4 text-muted">
+                                    No active patient diet plans or active NPO restrictions currently in the diet list.
+                                </td>
+                            </tr>
+                        @endif
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    @endif
 </div>
 
 @push('scripts')

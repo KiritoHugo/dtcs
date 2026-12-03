@@ -44,6 +44,19 @@
 @section('content')
 <div class="container-fluid px-0">
 
+@if(auth()->user() && !auth()->user()->hasRole('pharmacist') && auth()->user()->hasAnyRole(['admin', 'super_admin']))
+<div class="alert alert-light border shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" style="border-radius: 0.75rem;">
+    <div class="d-flex align-items-center gap-2 small">
+        <i class="bi bi-box-seam text-primary"></i>
+        <span>
+            <strong>{{ auth()->user()->hasRole('super_admin') ? 'Super Admin' : 'Admin' }} Inventory Monitoring (Read-Only):</strong>
+            Viewing real-time pharmacy stock balances, low-stock alerts, out-of-stock medications, and batch expiration status.
+        </span>
+    </div>
+    <span class="badge bg-secondary-subtle text-secondary border">Read-Only Monitoring</span>
+</div>
+@endif
+
 {{-- ── Provider Error Banner (if stock provider is unavailable) ── --}}
 @if(!empty($providerError))
 <div class="alert alert-danger border-0 shadow-sm d-flex align-items-center mb-4" role="alert">

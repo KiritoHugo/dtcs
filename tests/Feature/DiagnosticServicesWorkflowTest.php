@@ -92,6 +92,8 @@ class DiagnosticServicesWorkflowTest extends TestCase
             [
                 'name'                 => 'Complete Blood Count',
                 'lab_test_category_id' => $category->id,
+                'specimen_type'        => 'Whole Blood (EDTA)',
+                'required_container'   => 'Lavender-top EDTA Tube',
                 'unit'                 => 'cells/mcL',
                 'normal_range'         => '4.5 - 11.0',
                 'price'                => 350.00,

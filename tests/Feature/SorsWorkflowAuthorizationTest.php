@@ -201,13 +201,14 @@ class SorsWorkflowAuthorizationTest extends TestCase
             ->assertStatus(200);
 
         $response = $this->actingAs($this->doctorA)->post(route('surgery.requests.store'), [
-            'patient_id'         => $this->patientA->id,
-            'procedure_name'     => 'Laparoscopic Appendectomy',
-            'diagnosis'          => 'Acute Appendicitis',
-            'urgency'            => 'Urgent',
-            'anesthesia_type'    => 'General Anesthesia',
-            'estimated_duration' => 60,
-            'notes'              => 'Stat pre-op antibiotics',
+            'patient_id'          => $this->patientA->id,
+            'procedure_name'      => 'Laparoscopic Appendectomy',
+            'diagnosis'           => 'Acute Appendicitis',
+            'clinical_indication' => 'Progressive RLQ pain with CT evidence of acute appendicitis.',
+            'urgency'             => 'Urgent',
+            'anesthesia_type'     => 'General Anesthesia',
+            'estimated_duration'  => 60,
+            'notes'               => 'Stat pre-op antibiotics',
         ]);
 
         $response->assertRedirect(route('surgery.requests.index'));
@@ -227,13 +228,14 @@ class SorsWorkflowAuthorizationTest extends TestCase
 
         $this->actingAs($this->doctorA)
             ->put(route('surgery.requests.update', $surgeryRequest), [
-                'patient_id'         => $this->patientA->id,
-                'procedure_name'     => 'Laparoscopic Appendectomy with Peritoneal Lavage',
-                'diagnosis'          => 'Perforated Appendicitis',
-                'urgency'            => 'Emergency',
-                'anesthesia_type'    => 'General Anesthesia',
-                'estimated_duration' => 90,
-                'notes'              => 'Updated clinical requirements',
+                'patient_id'          => $this->patientA->id,
+                'procedure_name'      => 'Laparoscopic Appendectomy with Peritoneal Lavage',
+                'diagnosis'           => 'Perforated Appendicitis',
+                'clinical_indication' => 'Free intraperitoneal fluid and worsening peritonitis requiring urgent washout.',
+                'urgency'             => 'Emergency',
+                'anesthesia_type'     => 'General Anesthesia',
+                'estimated_duration'  => 90,
+                'notes'               => 'Updated clinical requirements',
             ])
             ->assertRedirect(route('surgery.requests.show', $surgeryRequest));
 
@@ -284,25 +286,10 @@ class SorsWorkflowAuthorizationTest extends TestCase
         $this->actingAs($this->doctorA)->get(route('surgery.schedules.show', $scheduleB))->assertStatus(403);
         $this->actingAs($this->doctorA)->get(route('surgery.schedules.print', $scheduleB))->assertStatus(403);
 
-        // 4. Doctor A's schedule index and calendar events do not leak Doctor B's cases
-        $this->actingAs($this->doctorA)
-            ->get(route('surgery.schedules.index'))
-            ->assertStatus(200)
-            ->assertDontSee('Coronary Artery Bypass');
-
-        $calEvents = $this->actingAs($this->doctorA)
-            ->getJson(route('surgery.calendar.events'))
-            ->assertStatus(200)
-            ->json();
-
-        $eventIds = array_column($calEvents, 'id');
-        $this->assertNotContains($scheduleB->id, $eventIds);
-
-        // 5. Doctor A's surgery report only shows Doctor A's cases, never Doctor B's
-        $this->actingAs($this->doctorA)
-            ->get(route('reports.surgery.activity'))
-            ->assertStatus(200)
-            ->assertDontSee($requestB->request_no);
+        // 4. Doctor A is blocked (403) from separated SORS operational pages (schedules index, calendar, surgery reports)
+        $this->actingAs($this->doctorA)->get(route('surgery.schedules.index'))->assertStatus(403);
+        $this->actingAs($this->doctorA)->getJson(route('surgery.calendar.events'))->assertStatus(403);
+        $this->actingAs($this->doctorA)->get(route('reports.surgery.activity'))->assertStatus(403);
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -327,11 +314,15 @@ class SorsWorkflowAuthorizationTest extends TestCase
             'urgency'        => 'Emergency',
         ])->assertStatus(403);
 
-        // OR Coordinator can view incoming requests and schedule an approved/pending operation
+        // OR Coordinator reviews & accepts the incoming request before creating an OR schedule
         $this->actingAs($this->orCoordinator)
             ->get(route('surgery.requests.show', $requestA))
             ->assertStatus(200)
             ->assertSee($requestA->request_no);
+
+        $this->actingAs($this->orCoordinator)
+            ->patch(route('surgery.requests.review', $requestA), ['decision' => 'Accepted'])
+            ->assertRedirect();
 
         $scheduledAt = now()->addDays(3)->setTime(10, 0)->format('Y-m-d H:i:s');
 
@@ -344,14 +335,14 @@ class SorsWorkflowAuthorizationTest extends TestCase
             'notes'              => 'Laparoscopic tower reserved',
         ])->assertRedirect(route('surgery.schedules.index'));
 
-        $this->assertSame('Scheduled', $requestA->fresh()->status);
+        // Clinical request status stays Accepted while OR schedule tracks operational status (Scheduled)
+        $this->assertSame('Accepted', $requestA->fresh()->status);
 
         $schedule = SurgerySchedule::where('surgery_request_id', $requestA->id)->firstOrFail();
 
-        // OR Coordinator can reschedule the operation
+        // OR Coordinator can reschedule the operation (without changing surgery_request_id)
         $newScheduledAt = now()->addDays(4)->setTime(14, 0)->format('Y-m-d H:i:s');
         $this->actingAs($this->orCoordinator)->put(route('surgery.schedules.update', $schedule), [
-            'surgery_request_id' => $requestA->id,
             'operating_room_id'  => $this->room2->id,
             'surgical_team_id'   => $this->teamA->id,
             'scheduled_at'       => $newScheduledAt,
@@ -443,9 +434,10 @@ class SorsWorkflowAuthorizationTest extends TestCase
             ->patch(route('surgery.schedules.start', $scheduleAssigned))
             ->assertStatus(403);
 
-        // 6. OR Staff cannot view general surgery requests, create requests, assign ORs, or view surgery reports
-        $this->actingAs($this->orStaffAssigned)->get(route('surgery.requests.index'))->assertStatus(403);
-        $this->actingAs($this->orStaffAssigned)->get(route('surgery.requests.show', $requestA))->assertStatus(403);
+        // 6. OR Staff sees only assigned surgery requests read-only, and cannot view unassigned requests, create/edit schedules, or view surgery reports
+        $this->actingAs($this->orStaffAssigned)->get(route('surgery.requests.index'))->assertStatus(200)->assertSee($requestA->request_no)->assertDontSee($requestB->request_no);
+        $this->actingAs($this->orStaffAssigned)->get(route('surgery.requests.show', $requestA))->assertStatus(200);
+        $this->actingAs($this->orStaffAssigned)->get(route('surgery.requests.show', $requestB))->assertStatus(403);
         $this->actingAs($this->orStaffAssigned)->get(route('surgery.schedules.create'))->assertStatus(403);
         $this->actingAs($this->orStaffAssigned)->get(route('surgery.schedules.edit', $scheduleAssigned))->assertStatus(403);
         $this->actingAs($this->orStaffAssigned)->get(route('reports.surgery.activity'))->assertStatus(403);
@@ -496,8 +488,13 @@ class SorsWorkflowAuthorizationTest extends TestCase
         $this->actingAs($this->doctorA)->patch(route('surgery.schedules.start', $schedule))->assertStatus(403);
         $this->actingAs($this->doctorA)->patch(route('surgery.schedules.complete', $schedule))->assertStatus(403);
 
-        // Doctor also cannot cancel a SurgeryRequest once it has been Scheduled by OR Coordinator
-        $this->actingAs($this->doctorA)->patch(route('surgery.requests.cancel', $requestA))->assertStatus(403);
+        // Doctor cancelling a Scheduled request marks the clinical request Cancelled while flagging the OR schedule for SORS Staff operational release
+        $this->actingAs($this->doctorA)->patch(route('surgery.requests.cancel', $requestA), [
+            'cancellation_reason' => 'Treatment plan changed to conservative medical therapy.',
+        ])->assertRedirect();
+        $this->assertSame('Cancelled', $requestA->fresh()->status);
+        $this->assertSame('Scheduled', $schedule->fresh()->status);
+        $this->assertTrue((bool) $schedule->fresh()->doctor_cancellation_review_required);
 
         // OR Staff cannot create, edit, cancel, or delete schedules
         $this->actingAs($this->orStaffAssigned)->put(route('surgery.schedules.update', $schedule), [
@@ -515,8 +512,8 @@ class SorsWorkflowAuthorizationTest extends TestCase
 
     public function test_operating_room_and_surgical_team_scheduling_conflicts_are_prevented(): void
     {
-        $req1 = $this->createSurgeryRequest($this->doctorA, $this->patientA, 'Pending', 'Case 1');
-        $req2 = $this->createSurgeryRequest($this->doctorB, $this->patientB, 'Pending', 'Case 2');
+        $req1 = $this->createSurgeryRequest($this->doctorA, $this->patientA, 'Accepted', 'Case 1');
+        $req2 = $this->createSurgeryRequest($this->doctorB, $this->patientB, 'Accepted', 'Case 2');
 
         $baseStart = now()->addDays(5)->setTime(10, 0, 0);
 
@@ -565,7 +562,8 @@ class SorsWorkflowAuthorizationTest extends TestCase
             'duration_minutes'   => 90,
         ])->assertRedirect(route('surgery.schedules.index'));
 
-        $this->assertSame('Scheduled', $req2->fresh()->status);
+        $this->assertSame('Accepted', $req2->fresh()->status);
+        $this->assertSame('Scheduled', $req2->schedule()->firstOrFail()->status);
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -583,6 +581,7 @@ class SorsWorkflowAuthorizationTest extends TestCase
             'scheduled_at'       => now()->addDays(1)->setTime(9, 0),
             'duration_minutes'   => 60,
             'status'             => 'Scheduled',
+            'approval_status'    => 'Approved',
         ]);
 
         // 1. Cannot mark a 'Scheduled' surgery as 'Completed' before starting it ('In Progress')
@@ -636,6 +635,11 @@ class SorsWorkflowAuthorizationTest extends TestCase
             ->assertStatus(422);
         $this->actingAs($this->orCoordinator)
             ->patch(route('surgery.requests.cancel', $req))
+            ->assertStatus(403);
+        $this->actingAs($this->doctorA)
+            ->patch(route('surgery.requests.cancel', $req), [
+                'cancellation_reason' => 'Attempting to cancel completed clinical request.',
+            ])
             ->assertStatus(422);
 
         // 6. Terminal 'Cancelled' schedule also cannot be permanently deleted (historical record preserved)
@@ -663,12 +667,12 @@ class SorsWorkflowAuthorizationTest extends TestCase
     {
         $surgeryReportsUrl = route('reports.surgery.activity');
 
-        // A. OR Coordinator Sidebar
+        // A. OR Coordinator Sidebar (all 4 SORS operational pages under SURGERY / OPERATING ROOM + Surgery Reports under REPORTS)
         $coordResponse = $this->actingAs($this->orCoordinator)->get(route('surgery.dashboard'));
         $coordResponse->assertStatus(200);
         $coordSidebar = view('partials._sidebar')->render();
-        $this->assertStringContainsString('MAIN', $coordSidebar);
-        $this->assertStringContainsString('SURGERY & OPERATING ROOM (SORS)', $coordSidebar);
+        $this->assertStringContainsString('SURGERY / OPERATING ROOM', $coordSidebar);
+        $this->assertStringContainsString(route('surgery.dashboard'), $coordSidebar);
         $this->assertStringContainsString(route('surgery.requests.index'), $coordSidebar);
         $this->assertStringContainsString(route('surgery.schedules.index'), $coordSidebar);
         $this->assertStringContainsString(route('surgery.calendar'), $coordSidebar);
@@ -677,31 +681,31 @@ class SorsWorkflowAuthorizationTest extends TestCase
         $this->assertGreaterThan(
             strpos($coordSidebar, '>REPORTS</div>'),
             strpos($coordSidebar, $surgeryReportsUrl),
-            'OR Coordinator Surgery Reports link must appear under REPORTS, not under SURGERY & OPERATING ROOM (SORS).'
+            'OR Coordinator Surgery Reports link must appear under REPORTS, not under SURGERY / OPERATING ROOM.'
         );
 
-        // B. OR Staff Sidebar & Dashboard
+        // B. OR Staff Sidebar & Dashboard (all 4 SORS pages accessible; no Surgery Reports)
         $staffResponse = $this->actingAs($this->orStaffAssigned)->get(route('surgery.dashboard'));
         $staffResponse->assertStatus(200);
         $staffResponse->assertSeeText('OR Staff Assigned Cases & Readiness Center');
         $staffSidebar = view('partials._sidebar')->render();
-        $this->assertStringContainsString('MAIN', $staffSidebar);
-        $this->assertStringContainsString('SURGERY & OPERATING ROOM (SORS)', $staffSidebar);
+        $this->assertStringContainsString('SURGERY / OPERATING ROOM', $staffSidebar);
+        $this->assertStringContainsString(route('surgery.dashboard'), $staffSidebar);
+        $this->assertStringContainsString(route('surgery.requests.index'), $staffSidebar);
         $this->assertStringContainsString(route('surgery.schedules.index'), $staffSidebar);
         $this->assertStringContainsString(route('surgery.calendar'), $staffSidebar);
-        // OR Staff must NOT see Surgery Requests or Surgery Reports in the sidebar
-        $this->assertStringNotContainsString(route('surgery.requests.index'), $staffSidebar);
         $this->assertStringNotContainsString($surgeryReportsUrl, $staffSidebar);
 
-        // C. Doctor Sidebar: Clinical Reports is the single entry point under REPORTS; no separate Surgery Reports sidebar link
+        // C. Doctor Sidebar: CLINICAL ORDERS includes Surgery Requests (SORS); operational SORS pages remain excluded
         $docResponse = $this->actingAs($this->doctorA)->get(route('doctor.dashboard'));
         $docResponse->assertStatus(200);
         $docSidebar = view('partials._sidebar')->render();
-        $this->assertStringContainsString('Surgery <span class="sb-badge">SORS</span>', $docSidebar);
-        $this->assertStringContainsString(route('surgery.dashboard'), $docSidebar);
+        $this->assertStringContainsString('CLINICAL ORDERS', $docSidebar);
         $this->assertStringContainsString(route('surgery.requests.index'), $docSidebar);
-        $this->assertStringContainsString(route('surgery.schedules.index'), $docSidebar);
-        $this->assertStringContainsString(route('surgery.calendar'), $docSidebar);
+        $this->assertStringNotContainsString('Surgery <span class="sb-badge">SORS</span>', $docSidebar);
+        $this->assertStringNotContainsString(route('surgery.dashboard'), $docSidebar);
+        $this->assertStringNotContainsString(route('surgery.schedules.index'), $docSidebar);
+        $this->assertStringNotContainsString(route('surgery.calendar'), $docSidebar);
         $this->assertStringContainsString(route('reports.index'), $docSidebar);
         $this->assertStringContainsString('Clinical Reports', $docSidebar);
         $this->assertStringNotContainsString($surgeryReportsUrl, $docSidebar);
@@ -722,15 +726,8 @@ class SorsWorkflowAuthorizationTest extends TestCase
             );
         }
 
-        // E. Active state when visiting Surgery Reports page (Clinical Reports active for Doctor; Surgery Reports active for OR Coordinator)
-        $reportResp = $this->actingAs($this->doctorA)->get($surgeryReportsUrl)->assertStatus(200);
-        $reportHtml = $reportResp->getContent();
-        $this->assertMatchesRegularExpression(
-            '/<a href="' . preg_quote(route('reports.index'), '/') . '" class="nav-link active">/',
-            $reportHtml
-        );
-        $this->assertStringNotContainsString('id="grp-sor" class="collapse show"', $reportHtml);
-        $this->assertStringNotContainsString('<div class="collapse show" id="grp-sor">', $reportHtml);
+        // E. Doctor is forbidden from Surgery Reports; OR Coordinator gets active state on Surgery Reports
+        $this->actingAs($this->doctorA)->get($surgeryReportsUrl)->assertStatus(403);
 
         $coordReportHtml = $this->actingAs($this->orCoordinator)->get($surgeryReportsUrl)->assertStatus(200)->getContent();
         $this->assertMatchesRegularExpression(
@@ -786,12 +783,13 @@ class SorsWorkflowAuthorizationTest extends TestCase
     {
         // 1. Doctor creates surgery request
         $this->actingAs($this->doctorA)->post(route('surgery.requests.store'), [
-            'patient_id'         => $this->patientA->id,
-            'procedure_name'     => 'Open Cholecystectomy',
-            'diagnosis'          => 'Gallbladder Empyema',
-            'urgency'            => 'Urgent',
-            'anesthesia_type'    => 'General Anesthesia',
-            'estimated_duration' => 120,
+            'patient_id'          => $this->patientA->id,
+            'procedure_name'      => 'Open Cholecystectomy',
+            'diagnosis'           => 'Gallbladder Empyema',
+            'clinical_indication' => 'Septic cholecystitis unresponsive to IV antibiotics.',
+            'urgency'             => 'Urgent',
+            'anesthesia_type'     => 'General Anesthesia',
+            'estimated_duration'  => 120,
         ])->assertRedirect();
 
         $req = SurgeryRequest::where('doctor_id', $this->doctorA->id)->latest('id')->firstOrFail();
@@ -803,6 +801,11 @@ class SorsWorkflowAuthorizationTest extends TestCase
             'loggable_type' => SurgeryRequest::class,
             'loggable_id'   => $req->id,
         ]);
+
+        // 1b. OR Coordinator accepts the Pending surgery request
+        $this->actingAs($this->orCoordinator)->patch(route('surgery.requests.review', $req), [
+            'decision' => 'Accepted',
+        ])->assertRedirect();
 
         // 2. OR Coordinator schedules the operation
         $start = now()->addDays(2)->setTime(8, 30, 0);
@@ -858,6 +861,13 @@ class SorsWorkflowAuthorizationTest extends TestCase
             'loggable_id'   => $schedule->id,
         ]);
 
+        // 4b. Admin approves the Urgent OR schedule before start
+        $adminApprover = $this->createUserWithRole('admin', 'admin_lifecycle_' . uniqid() . '@hospital.test', 'Admin Approver');
+        $this->actingAs($adminApprover)->patch(route('surgery.schedules.approve', $schedule), [
+            'approval_status' => 'Approved',
+            'approval_notes'  => 'Expedited Urgent OR approval.',
+        ])->assertRedirect();
+
         // 5. OR Coordinator starts the operation
         $this->actingAs($this->orCoordinator)
             ->patch(route('surgery.schedules.start', $schedule))
@@ -884,14 +894,22 @@ class SorsWorkflowAuthorizationTest extends TestCase
             'loggable_id'   => $schedule->id,
         ]);
 
-        // 7. Verify cancellation logging on a second request/schedule
+        // 7. Verify clinical request cancellation is Doctor-only (OR Coordinator gets 403) and logs cancellation audit
         $reqCancel = $this->createSurgeryRequest($this->doctorA, $this->patientA, 'Pending', 'Hernia Repair');
         $this->actingAs($this->orCoordinator)
-            ->patch(route('surgery.requests.cancel', $reqCancel))
+            ->patch(route('surgery.requests.cancel', $reqCancel), [
+                'cancellation_reason' => 'OR Coordinator attempting clinical request cancellation.',
+            ])
+            ->assertStatus(403);
+
+        $this->actingAs($this->doctorA)
+            ->patch(route('surgery.requests.cancel', $reqCancel), [
+                'cancellation_reason' => 'Duplicate request withdrawn prior to scheduling.',
+            ])
             ->assertRedirect();
 
         $this->assertDatabaseHas('activity_logs', [
-            'user_id'       => $this->orCoordinator->id,
+            'user_id'       => $this->doctorA->id,
             'action'        => 'Surgery Request Cancelled',
             'module'        => 'Surgery',
             'loggable_type' => SurgeryRequest::class,

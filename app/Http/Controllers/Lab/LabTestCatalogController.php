@@ -24,13 +24,14 @@ class LabTestCatalogController extends Controller
 {
     public function index(Request $request): View
     {
-        $query = LabTest::with(['category', 'activeReferenceRanges', 'thresholdsApprovedBy']);
+        $query = LabTest::with(['category', 'activeReferenceRanges', 'thresholdsApprovedBy', 'panelComponents']);
 
         if ($search = trim((string) $request->input('search'))) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
                   ->orWhere('code', 'like', "%{$search}%")
                   ->orWhere('specimen_type', 'like', "%{$search}%")
+                  ->orWhere('required_container', 'like', "%{$search}%")
                   ->orWhereHas('category', fn ($c) => $c->where('name', 'like', "%{$search}%"));
             });
         }
@@ -43,14 +44,44 @@ class LabTestCatalogController extends Controller
             $query->where('availability_status', $availability);
         }
 
+        if ($configStatus = $request->input('config_status')) {
+            if ($configStatus === 'incomplete') {
+                $query->where('is_panel', false)->where(function ($q) {
+                    $q->whereNull('specimen_type')
+                      ->orWhere('specimen_type', '')
+                      ->orWhereNull('required_container')
+                      ->orWhere('required_container', '');
+                });
+            } elseif ($configStatus === 'complete') {
+                $query->where(function ($q) {
+                    $q->where('is_panel', true)
+                      ->orWhere(function ($sub) {
+                          $sub->whereNotNull('specimen_type')
+                              ->where('specimen_type', '!=', '')
+                              ->whereNotNull('required_container')
+                              ->where('required_container', '!=', '');
+                      });
+                });
+            }
+        }
+
         $tests      = $query->orderBy('lab_test_category_id')->orderBy('name')->paginate(15)->withQueryString();
         $categories = LabTestCategory::where('is_active', true)->orderBy('name')->get();
+
+        $activeOrderable = LabTest::with('panelComponents')
+            ->where('is_active', true)
+            ->where(function ($q) {
+                $q->whereNull('availability_status')
+                  ->orWhere('availability_status', '!=', LabTest::AVAILABILITY_UNAVAILABLE);
+            })
+            ->get();
 
         $summary = [
             'total_tests'        => LabTest::count(),
             'available_tests'    => LabTest::where('is_active', true)->where('availability_status', LabTest::AVAILABILITY_AVAILABLE)->count(),
             'with_ranges'        => LabTest::whereHas('activeReferenceRanges')->count(),
             'with_critical_lims' => LabTest::whereNotNull('critical_thresholds_approved_at')->count(),
+            'incomplete_config'  => $activeOrderable->filter(fn (LabTest $t) => ! $t->hasCompleteSpecimenConfig())->count(),
         ];
 
         return view('lab.catalog.index', compact('tests', 'categories', 'summary'));
@@ -58,11 +89,20 @@ class LabTestCatalogController extends Controller
 
     public function show(LabTest $labTest): View
     {
-        $labTest->load(['category', 'referenceRanges.approvedBy', 'thresholdsApprovedBy']);
+        $labTest->load(['category', 'referenceRanges.approvedBy', 'thresholdsApprovedBy', 'panelComponents.category']);
 
         $ageGroups            = LabTestReferenceRange::AGE_GROUPS;
         $sexOptions           = LabTestReferenceRange::SEX_OPTIONS;
         $availabilityStatuses = LabTest::AVAILABILITY_STATUSES;
+
+        $specimenTypeOptions = $this->buildCanonicalOptions(
+            LabTest::STANDARD_SPECIMEN_TYPES,
+            LabTest::whereNotNull('specimen_type')->where('specimen_type', '!=', '')->distinct()->pluck('specimen_type')->all()
+        );
+        $containerOptions = $this->buildCanonicalOptions(
+            LabTest::STANDARD_CONTAINERS,
+            LabTest::whereNotNull('required_container')->where('required_container', '!=', '')->distinct()->pluck('required_container')->all()
+        );
 
         /** @var User|null $user */
         $user = Auth::user();
@@ -74,6 +114,8 @@ class LabTestCatalogController extends Controller
             'ageGroups',
             'sexOptions',
             'availabilityStatuses',
+            'specimenTypeOptions',
+            'containerOptions',
             'canManageTechnical',
             'canApproveRanges'
         ));
@@ -81,7 +123,8 @@ class LabTestCatalogController extends Controller
 
     /**
      * Update technical test configuration ONLY (specimen type, container, unit, method, TAT, availability).
-     * Strictly forbids modifying service price from LIS.
+     * Strictly forbids modifying service price from LIS and prevents saving incomplete specimen
+     * configurations for active, orderable non-panel tests.
      */
     public function updateTechnical(Request $request, LabTest $labTest): RedirectResponse
     {
@@ -98,14 +141,95 @@ class LabTestCatalogController extends Controller
             abort(403, 'Service prices are read-only for laboratory staff and must be managed through central DTCS pricing administration.');
         }
 
+        // Resolve custom dropdown inputs cleanly before validation
+        $rawSpecimenType = $request->input('specimen_type') === '__custom__'
+            ? trim((string) $request->input('specimen_type_custom', ''))
+            : trim((string) $request->input('specimen_type', ''));
+        $rawContainer = $request->input('required_container') === '__custom__'
+            ? trim((string) $request->input('required_container_custom', ''))
+            : trim((string) $request->input('required_container', ''));
+
+        $request->merge([
+            'specimen_type'      => $rawSpecimenType !== '' ? $rawSpecimenType : null,
+            'required_container' => $rawContainer !== '' ? $rawContainer : null,
+        ]);
+
         $validated = $request->validate([
             'specimen_type'               => ['nullable', 'string', 'max:100'],
             'required_container'          => ['nullable', 'string', 'max:120'],
+            'min_specimen_volume'         => ['nullable', 'string', 'max:50'],
+            'collection_instructions'     => ['nullable', 'string', 'max:1000'],
+            'fasting_required'            => ['nullable', 'boolean'],
+            'handling_instructions'       => ['nullable', 'string', 'max:255'],
+            'result_type'                 => ['nullable', 'string', Rule::in(LabTest::RESULT_TYPES)],
+            'qualitative_options_text'    => ['nullable', 'string', 'max:500'],
+            'allow_specimen_sharing'      => ['nullable', 'boolean'],
             'unit'                        => ['nullable', 'string', 'max:50'],
             'method'                      => ['nullable', 'string', 'max:120'],
             'expected_turnaround_minutes' => ['nullable', 'integer', 'min:5', 'max:43200'],
             'availability_status'         => ['required', 'string', Rule::in(LabTest::AVAILABILITY_STATUSES)],
         ]);
+
+        // Parse approved qualitative options when provided via comma-separated field or array
+        $effectiveResultType = $validated['result_type'] ?? $labTest->result_type ?? 'Numeric';
+        if ($request->has('qualitative_options_text') || $request->has('qualitative_options')) {
+            $rawList = is_array($request->input('qualitative_options'))
+                ? $request->input('qualitative_options')
+                : explode(',', (string) $request->input('qualitative_options_text', ''));
+            $cleanedOptions = [];
+            foreach ($rawList as $opt) {
+                $trimmed = trim((string) $opt);
+                if ($trimmed !== '' && ! in_array(strtolower($trimmed), array_map('strtolower', $cleanedOptions), true)) {
+                    $cleanedOptions[] = $trimmed;
+                }
+            }
+            $validated['qualitative_options'] = ! empty($cleanedOptions) ? $cleanedOptions : null;
+        }
+        unset($validated['qualitative_options_text']);
+
+        // Canonicalize against existing catalog values and standard constants (prevents case/whitespace duplicates)
+        $existingTypes = LabTest::whereNotNull('specimen_type')->where('specimen_type', '!=', '')->distinct()->pluck('specimen_type')->all();
+        $existingContainers = LabTest::whereNotNull('required_container')->where('required_container', '!=', '')->distinct()->pluck('required_container')->all();
+
+        $validated['specimen_type']      = $this->canonicalizeOption($validated['specimen_type'] ?? null, LabTest::STANDARD_SPECIMEN_TYPES, $existingTypes);
+        $validated['required_container'] = $this->canonicalizeOption($validated['required_container'] ?? null, LabTest::STANDARD_CONTAINERS, $existingContainers);
+
+        // Active, orderable non-panel tests MUST have complete, valid specimen type and collection container
+        $isActiveOrderable = $labTest->is_active
+            && ($validated['availability_status'] ?? LabTest::AVAILABILITY_AVAILABLE) !== LabTest::AVAILABILITY_UNAVAILABLE
+            && ! $labTest->is_panel;
+
+        if ($isActiveOrderable) {
+            $errors = [];
+            $normType = strtolower(trim((string) ($validated['specimen_type'] ?? '')));
+            $normCont = strtolower(trim((string) ($validated['required_container'] ?? '')));
+
+            if ($normType === '' || in_array($normType, LabTest::INVALID_SPECIMEN_PLACEHOLDERS, true)) {
+                $errors['specimen_type'] = 'A valid Specimen Type is required for active, orderable laboratory tests.';
+            }
+            if ($normCont === '' || in_array($normCont, LabTest::INVALID_SPECIMEN_PLACEHOLDERS, true)) {
+                $errors['required_container'] = 'A valid Collection Container is required for active, orderable laboratory tests.';
+            }
+            if ($effectiveResultType === 'Qualitative') {
+                $resultingOptions = array_key_exists('qualitative_options', $validated)
+                    ? ($validated['qualitative_options'] ?? [])
+                    : $labTest->getApprovedQualitativeValues();
+                if (empty($resultingOptions)) {
+                    $errors['qualitative_options_text'] = 'Please enter at least one approved qualitative value (e.g. Positive, Negative).';
+                }
+            }
+
+            if (! empty($errors)) {
+                return back()->withErrors($errors)->withInput();
+            }
+        }
+
+        if ($request->has('fasting_required')) {
+            $validated['fasting_required'] = (bool) $validated['fasting_required'];
+        }
+        if ($request->has('allow_specimen_sharing')) {
+            $validated['allow_specimen_sharing'] = (bool) $validated['allow_specimen_sharing'];
+        }
 
         // Never mass-assign price here
         $labTest->update($validated);
@@ -114,7 +238,7 @@ class LabTestCatalogController extends Controller
             'user_id'       => $user->id,
             'action'        => 'Lab Test Technical Config Updated',
             'module'        => 'Laboratory',
-            'description'   => "Technical configuration updated for [{$labTest->code}] {$labTest->name} (Availability: {$labTest->availability_status}).",
+            'description'   => "Technical configuration updated for [{$labTest->code}] {$labTest->name} (Specimen: " . ($labTest->specimen_type ?: 'Unset') . ' / ' . ($labTest->required_container ?: 'Unset') . "; Availability: {$labTest->availability_status}).",
             'loggable_type' => LabTest::class,
             'loggable_id'   => $labTest->id,
             'ip_address'    => request()->ip(),
@@ -122,6 +246,54 @@ class LabTestCatalogController extends Controller
         ]);
 
         return back()->with('success', "Technical configuration updated for {$labTest->name}.");
+    }
+
+    /**
+     * Build a deduplicated, canonical option list merging standard clinical entries with existing catalog entries.
+     *
+     * @param  array<int, string>  $standards
+     * @param  array<int, string>  $existing
+     * @return array<int, string>
+     */
+    protected function buildCanonicalOptions(array $standards, array $existing): array
+    {
+        $map = [];
+        foreach (array_merge($standards, $existing) as $val) {
+            $trimmed = trim((string) $val);
+            $key     = strtolower($trimmed);
+            if ($trimmed === '' || in_array($key, LabTest::INVALID_SPECIMEN_PLACEHOLDERS, true)) {
+                continue;
+            }
+            if (! isset($map[$key])) {
+                $map[$key] = $trimmed;
+            }
+        }
+
+        return array_values($map);
+    }
+
+    /**
+     * Match a user-provided value against standard/existing catalog entries case-insensitively
+     * to prevent duplicate specimen type or container strings.
+     *
+     * @param  array<int, string>  $standards
+     * @param  array<int, string>  $existing
+     */
+    protected function canonicalizeOption(?string $value, array $standards, array $existing): ?string
+    {
+        $trimmed = trim((string) ($value ?? ''));
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $needle = strtolower($trimmed);
+        foreach ($this->buildCanonicalOptions($standards, $existing) as $canonical) {
+            if (strtolower($canonical) === $needle) {
+                return $canonical;
+            }
+        }
+
+        return $trimmed;
     }
 
     /**

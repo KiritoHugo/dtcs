@@ -864,6 +864,9 @@
     $authUser     = auth()->user();
     $isPharmacist = (bool) $authUser?->hasRole('pharmacist');
     $isDoctor     = (bool) $authUser?->hasRole('doctor');
+    $isSuperAdmin = (bool) $authUser?->hasRole('super_admin');
+    $isAdmin      = (bool) $authUser?->hasRole('admin') && ! $isSuperAdmin;
+    $isMonitor    = ! $isPharmacist && ($isAdmin || $isSuperAdmin);
     $canDispense  = $isPharmacist && $authUser->hasPermission('pms.dispense');
 
     $activeQueue = (string) request('queue', '');
@@ -877,21 +880,36 @@
 
 <div class="dtcs-rx-workspace">
 
-    {{-- ── 1. Workspace Header ── --}}
+    {{-- ── 1. Workspace Header (Pharmacist UI strictly preserved) ── --}}
     <div class="rx-header-card">
         <div class="rx-header-identity">
             <div class="rx-header-icon" aria-hidden="true">
                 <i class="bi bi-prescription2"></i>
             </div>
             <div>
-                <h5 class="rx-header-title">Prescription Management</h5>
-                <p class="rx-header-subtitle">
-                    Review and dispense physician-submitted inpatient and outpatient prescriptions directly from the pharmacy queue.
-                </p>
+                @if($isPharmacist)
+                    <h5 class="rx-header-title">Prescription Management</h5>
+                    <p class="rx-header-subtitle">
+                        Review and dispense physician-submitted inpatient and outpatient prescriptions directly from the pharmacy queue.
+                    </p>
+                @elseif($isDoctor)
+                    <h5 class="rx-header-title">My Prescriptions</h5>
+                    <p class="rx-header-subtitle">
+                        View your submitted patient prescriptions, monitor Pharmacy dispensing progress, and submit new clinical prescriptions.
+                    </p>
+                @else
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h5 class="rx-header-title mb-0">Prescription Monitoring</h5>
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis border">Read-Only</span>
+                    </div>
+                    <p class="rx-header-subtitle">
+                        {{ $isSuperAdmin ? 'Super Admin read-only system monitoring of hospital prescriptions and dispensing progress.' : 'Admin read-only operational monitoring of hospital prescriptions and dispensing progress.' }}
+                    </p>
+                @endif
             </div>
         </div>
 
-        @if($isDoctor)
+        @if($isDoctor && ! $isPharmacist)
             <div class="rx-header-actions">
                 <a href="{{ route('pharmacy.prescriptions.create') }}" class="rx-btn-primary">
                     <i class="bi bi-plus-lg"></i>

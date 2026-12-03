@@ -157,12 +157,69 @@ class LabRequest extends Model
     }
 
     /**
-     * Check whether a specific test item on this request has an accepted specimen eligible for testing.
+     * Multi-specimen receiving progress summary for this Laboratory Request.
+     *
+     * @return array{
+     *   expected: int,
+     *   accepted: int,
+     *   awaiting: int,
+     *   under_inspection: int,
+     *   rejected: int,
+     *   replacement_awaiting: int,
+     *   all_accepted: bool,
+     *   percent: int,
+     *   label: string
+     * }
+     */
+    public function getReceivingProgress(): array
+    {
+        $allSpecimens = $this->relationLoaded('specimens')
+            ? $this->specimens
+            : $this->specimens()->get();
+
+        $active = $this->activeSpecimens();
+
+        $expected            = $active->count();
+        $accepted            = $active->filter(fn (LabSpecimen $s) => $s->isEligibleForTesting())->count();
+        $awaiting            = $active->filter(fn (LabSpecimen $s) => $s->status === LabSpecimen::STATUS_AWAITING)->count();
+        $underInspection     = $active->filter(fn (LabSpecimen $s) => in_array($s->status, [LabSpecimen::STATUS_RECEIVED, LabSpecimen::STATUS_UNDER_INSPECTION], true))->count();
+        $rejected            = $allSpecimens->filter(fn (LabSpecimen $s) => $s->status === LabSpecimen::STATUS_REJECTED)->count();
+        $replacementAwaiting = $active->filter(fn (LabSpecimen $s) => $s->status === LabSpecimen::STATUS_AWAITING && $s->replaced_specimen_id !== null)->count();
+        $allAccepted         = $expected > 0 && $accepted === $expected;
+        $percent             = $expected > 0 ? (int) round(($accepted / $expected) * 100) : 0;
+
+        return [
+            'expected'             => $expected,
+            'accepted'             => $accepted,
+            'awaiting'             => $awaiting,
+            'under_inspection'     => $underInspection,
+            'rejected'             => $rejected,
+            'replacement_awaiting' => $replacementAwaiting,
+            'all_accepted'         => $allAccepted,
+            'percent'              => $percent,
+            'label'                => "{$accepted} of {$expected} accepted",
+        ];
+    }
+
+    public function getReceivingProgressAttribute(): array
+    {
+        return $this->getReceivingProgress();
+    }
+
+    /**
+     * Check whether a specific test item on this request has an accepted current specimen eligible for testing.
+     * Supports shared multi-test specimens (`specimen_requested_test`) as well as legacy 1:1 specimens.
      */
     public function isItemEligibleForTesting(LabRequestItem $item): bool
     {
         if ($this->status === 'Cancelled' || $item->status === 'Cancelled') {
             return false;
+        }
+
+        // 1. Authoritative check via `specimen_requested_test` current active assignment
+        $currentPivotSpecimen = $item->currentSpecimenAssignment()->with('specimen')->first()?->specimen;
+        if ($currentPivotSpecimen !== null) {
+            return $currentPivotSpecimen->isEligibleForTesting();
         }
 
         $active = $this->activeSpecimens();
@@ -172,18 +229,59 @@ class LabRequest extends Model
             return $this->status === 'In Progress' || $item->status === 'In Progress';
         }
 
-        // First check item-specific specimen(s)
+        // 2. Check legacy item-specific specimen(s)
         $itemSpecimens = $active->where('lab_request_item_id', $item->id);
         if ($itemSpecimens->isNotEmpty()) {
             return $itemSpecimens->every(fn (LabSpecimen $s) => $s->isEligibleForTesting());
         }
 
-        // Otherwise check request-level specimens matching the test's specimen type (or all request-level specimens)
-        $reqLevel = $active->whereNull('lab_request_item_id');
+        // 3. Otherwise check request-level specimens (excluding multi-test pivot specimens not assigned to this item)
+        $reqLevel = $active->whereNull('lab_request_item_id')
+            ->filter(fn (LabSpecimen $s) => ! $s->testAssignments()->exists());
         if ($reqLevel->isEmpty()) {
             return false;
         }
 
         return $reqLevel->every(fn (LabSpecimen $s) => $s->isEligibleForTesting());
+    }
+
+    /**
+     * Synchronize overall LabRequest status accurately from its individual requested tests,
+     * released results, and active specimens without prematurely marking multi-specimen requests ready.
+     */
+    public function syncOverallStatus(): void
+    {
+        if ($this->status === 'Cancelled') {
+            return;
+        }
+
+        $items = $this->items()->with('result')->where('status', '!=', 'Cancelled')->get();
+        if ($items->isEmpty()) {
+            return;
+        }
+
+        $releasedCount = $items->filter(fn (LabRequestItem $it) => $it->result && $it->result->status === 'Released')->count();
+
+        if ($releasedCount === $items->count()) {
+            $this->update([
+                'status'       => 'Completed',
+                'completed_at' => $this->completed_at ?? now(),
+            ]);
+
+            return;
+        }
+
+        if ($releasedCount > 0) {
+            $this->update(['status' => 'Partially Completed']);
+
+            return;
+        }
+
+        if ($this->fresh(['specimens', 'items'])->isReadyForProcessing() && $this->status === 'Pending') {
+            $this->update([
+                'status'      => 'In Progress',
+                'received_at' => $this->received_at ?? now(),
+            ]);
+        }
     }
 }

@@ -50,26 +50,34 @@
             <div class="card-body">
                 <div class="mb-3">
                     <label class="form-label fw-semibold">Daily Calories (kcal)</label>
-                    <input type="number" name="total_calories" class="form-control @error('total_calories') is-invalid @enderror" value="{{ old('total_calories', $dietPlan->total_calories) }}" placeholder="e.g. 2000">
+                    <input type="number" name="total_calories" id="edit_total_calories" class="form-control @error('total_calories') is-invalid @enderror" value="{{ old('total_calories', $dietPlan->total_calories) }}" placeholder="e.g. 2000">
                     @error('total_calories')<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
 
                 <div class="row g-2">
                     <div class="col-6">
                         <label class="form-label fw-semibold">Protein (g)</label>
-                        <input type="number" step="0.1" name="protein_grams" class="form-control @error('protein_grams') is-invalid @enderror" value="{{ old('protein_grams', $dietPlan->protein_grams) }}" placeholder="e.g. 75">
+                        <input type="number" step="0.1" name="protein_grams" id="edit_protein_grams" class="form-control @error('protein_grams') is-invalid @enderror" value="{{ old('protein_grams', $dietPlan->protein_grams) }}" placeholder="e.g. 75">
                         @error('protein_grams')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                     <div class="col-6">
                         <label class="form-label fw-semibold">Carbs (g)</label>
-                        <input type="number" step="0.1" name="carb_grams" class="form-control @error('carb_grams') is-invalid @enderror" value="{{ old('carb_grams', $dietPlan->carb_grams) }}" placeholder="e.g. 250">
+                        <input type="number" step="0.1" name="carb_grams" id="edit_carb_grams" class="form-control @error('carb_grams') is-invalid @enderror" value="{{ old('carb_grams', $dietPlan->carb_grams) }}" placeholder="e.g. 250">
                         @error('carb_grams')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                     <div class="col-6 mx-auto mt-2">
                         <label class="form-label fw-semibold">Fat (g)</label>
-                        <input type="number" step="0.1" name="fat_grams" class="form-control @error('fat_grams') is-invalid @enderror" value="{{ old('fat_grams', $dietPlan->fat_grams) }}" placeholder="e.g. 60">
+                        <input type="number" step="0.1" name="fat_grams" id="edit_fat_grams" class="form-control @error('fat_grams') is-invalid @enderror" value="{{ old('fat_grams', $dietPlan->fat_grams) }}" placeholder="e.g. 60">
                         @error('fat_grams')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
+                </div>
+
+                <div id="macro-live-feedback" class="mt-3 p-2 rounded border bg-light small">
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted">Calculated Macro Total:</span>
+                        <strong id="macro-calc-total">0 kcal</strong>
+                    </div>
+                    <div id="macro-calc-warning" class="text-warning-emphasis fw-semibold mt-1 d-none"></div>
                 </div>
             </div>
         </div>
@@ -99,4 +107,43 @@
     <a href="{{ route('diet.plans.show', $dietPlan) }}" class="btn btn-outline-secondary">Cancel</a>
 </div>
 </form>
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const targetEl  = document.getElementById('edit_total_calories');
+    const proteinEl = document.getElementById('edit_protein_grams');
+    const carbEl    = document.getElementById('edit_carb_grams');
+    const fatEl     = document.getElementById('edit_fat_grams');
+    const totalOut  = document.getElementById('macro-calc-total');
+    const warnOut   = document.getElementById('macro-calc-warning');
+    const box       = document.getElementById('macro-live-feedback');
+
+    function recalc() {
+        const target  = parseFloat(targetEl?.value || '0') || 0;
+        const protein = parseFloat(proteinEl?.value || '0') || 0;
+        const carb    = parseFloat(carbEl?.value || '0') || 0;
+        const fat     = parseFloat(fatEl?.value || '0') || 0;
+        const macro   = Math.round(((protein * 4) + (carb * 4) + (fat * 9)) * 10) / 10;
+
+        if (totalOut) totalOut.textContent = macro.toLocaleString() + ' kcal';
+        if (target > 0 && macro > 0 && Math.abs(macro - target) > 5) {
+            const diff = Math.round((macro - target) * 10) / 10;
+            const sign = diff > 0 ? '+' : '';
+            warnOut.textContent = 'Discrepancy: Macro total differs from daily target by ' + sign + diff + ' kcal.';
+            warnOut.classList.remove('d-none');
+            box.classList.remove('bg-light');
+            box.classList.add('bg-warning-subtle', 'border-warning');
+        } else {
+            warnOut.classList.add('d-none');
+            box.classList.remove('bg-warning-subtle', 'border-warning');
+            box.classList.add('bg-light');
+        }
+    }
+
+    [targetEl, proteinEl, carbEl, fatEl].forEach(el => el && el.addEventListener('input', recalc));
+    recalc();
+});
+</script>
+@endpush
 @endsection

@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Lab;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CorrectLabResultRequest;
 use App\Http\Requests\StoreLabResultRequest;
 use App\Models\ActivityLog;
 use App\Models\LabRequestItem;
 use App\Models\LabResult;
+use App\Models\LabResultCorrection;
 use App\Models\User;
 use App\Services\Lab\CriticalAlertService;
 use App\Services\Lab\SpecimenWorkflowService;
@@ -54,9 +56,9 @@ class LabResultController extends Controller
         $user = Auth::user();
         abort_if(! ($user?->hasRole('med-tech') && $user?->hasPermission('lis.results.enter')), 403, 'Only authorized laboratory personnel can encode laboratory results.');
 
-        // Only list test items whose specimen has been accepted and is eligible for testing
+        // Only list test items whose current specimen has been accepted and is eligible for testing
         $pendingItems = LabRequestItem::whereDoesntHave('result')
-            ->with('labRequest.patient', 'labRequest.specimens', 'labTest', 'specimens')
+            ->with('labRequest.patient', 'labRequest.specimens', 'labTest', 'specimens', 'currentSpecimenAssignment.specimen')
             ->get()
             ->filter(fn (LabRequestItem $item) => $item->isEligibleForTesting())
             ->values();
@@ -135,9 +137,81 @@ class LabResultController extends Controller
             abort_if($labResult->status !== 'Released', 403, 'Laboratory result has not been released yet.');
         }
 
-        $labResult->load('requestItem.labTest.category', 'requestItem.labRequest.patient', 'technologist', 'validatedBy', 'releasedBy', 'criticalAlerts');
+        $labResult->load([
+            'requestItem.labTest.category',
+            'requestItem.labTest.activeReferenceRanges',
+            'requestItem.currentSpecimenAssignment.specimen',
+            'requestItem.specimens',
+            'requestItem.labRequest.patient',
+            'requestItem.labRequest.doctor',
+            'requestItem.labRequest.specimens',
+            'requestItem.labRequest.items.labTest.category',
+            'requestItem.labRequest.items.labTest.activeReferenceRanges',
+            'requestItem.labRequest.items.result.technologist',
+            'requestItem.labRequest.items.result.validatedBy',
+            'requestItem.labRequest.items.result.releasedBy',
+            'requestItem.labRequest.items.result.criticalAlerts',
+            'requestItem.labRequest.items.result.corrections',
+            'technologist',
+            'validatedBy',
+            'releasedBy',
+            'criticalAlerts',
+            'corrections.correctedBy',
+            'corrections.originalValidatedBy',
+            'corrections.originalReleasedBy',
+        ]);
 
-        return view('lab.results.show', compact('labResult'));
+        $isDoctorOnly = $currentUser
+            && $currentUser->hasRole('doctor')
+            && ! $currentUser->hasAnyRole(['med-tech', 'admin', 'super_admin']);
+
+        $labRequest = $labResult->requestItem?->labRequest;
+        $specimen   = $labResult->requestItem?->currentSpecimen();
+
+        // Build rows for the clinical results table (one row per test on this request that has a visible result)
+        $reportRows = collect();
+        if ($labRequest) {
+            foreach ($labRequest->items->unique('id') as $reqItem) {
+                $res = $reqItem->result;
+                if (! $res) {
+                    continue;
+                }
+                if ($isDoctorOnly && $res->status !== 'Released') {
+                    continue;
+                }
+                $res->setRelation('requestItem', $reqItem);
+                $reportRows->push([
+                    'item'         => $reqItem,
+                    'result'       => $res,
+                    'presentation' => $res->presentation(),
+                    'is_current'   => $res->id === $labResult->id,
+                ]);
+            }
+        }
+
+        if ($reportRows->isEmpty()) {
+            $reportRows->push([
+                'item'         => $labResult->requestItem,
+                'result'       => $labResult,
+                'presentation' => $labResult->presentation(),
+                'is_current'   => true,
+            ]);
+        }
+
+        $presentation = $labResult->presentation();
+        $canCorrect   = $labResult->status === 'Released'
+            && $currentUser
+            && $currentUser->hasRole('med-tech')
+            && $currentUser->hasPermission('lis.results.correct');
+
+        return view('lab.results.show', compact(
+            'labResult',
+            'labRequest',
+            'specimen',
+            'presentation',
+            'reportRows',
+            'canCorrect'
+        ));
     }
 
     public function edit(LabResult $labResult): View
@@ -145,7 +219,9 @@ class LabResultController extends Controller
         /** @var User|null $user */
         $user = Auth::user();
         abort_if(! ($user?->hasRole('med-tech') && $user?->hasPermission('lis.results.enter')), 403, 'Only authorized laboratory personnel can edit laboratory results.');
-        abort_if($labResult->status === 'Released', 403, 'Released results cannot be edited.');
+        abort_if($labResult->status === 'Released', 403, 'Released results cannot be edited. Use the authorized correction workflow instead.');
+
+        $labResult->load('requestItem.labTest');
 
         return view('lab.results.edit', compact('labResult'));
     }
@@ -155,13 +231,19 @@ class LabResultController extends Controller
         /** @var User|null $user */
         $user = Auth::user();
         abort_if(! ($user?->hasRole('med-tech') && $user?->hasPermission('lis.results.enter')), 403, 'Only authorized laboratory personnel can edit laboratory results.');
-        abort_if($labResult->status === 'Released', 403, 'Released results cannot be edited.');
+        abort_if($labResult->status === 'Released', 403, 'Released results cannot be edited. Use the authorized correction workflow instead.');
+
+        $wasValidated = $labResult->status === 'Validated';
 
         DB::transaction(function () use ($request, $labResult, $user) {
+            // Re-encoding invalidates any prior validation: clear stale attribution rather than keep a
+            // "Validated By" that no longer applies to the edited value.
             $labResult->update([
                 'result_value' => $request->result_value,
                 'remarks'      => $request->remarks,
                 'status'       => 'Encoded',
+                'validated_by' => null,
+                'validated_at' => null,
             ]);
 
             $this->criticalAlertService->evaluateResult($labResult->fresh(), $user);
@@ -173,7 +255,7 @@ class LabResultController extends Controller
             'module'        => 'Laboratory',
             'severity'      => ActivityLog::SEVERITY_INFO,
             'result'        => ActivityLog::RESULT_SUCCESS,
-            'description'   => "Lab result #{$labResult->id} updated.",
+            'description'   => "Lab result #{$labResult->id} updated." . ($wasValidated ? ' Prior validation was cleared; the result must be validated again before release.' : ''),
             'loggable_type' => LabResult::class,
             'loggable_id'   => $labResult->id,
             'ip_address'    => request()->ip(),
@@ -182,6 +264,95 @@ class LabResultController extends Controller
 
         return redirect()->route('lab.results.show', $labResult)
                          ->with('success', 'Result updated successfully.');
+    }
+
+    /**
+     * Authorized correction of a RELEASED result. Never overwrites silently:
+     * the original value and its validation/release attribution are preserved in `lab_result_corrections`,
+     * together with the corrected value, a mandatory reason, the correcting user, and a timestamp.
+     */
+    public function correct(CorrectLabResultRequest $request, LabResult $labResult): RedirectResponse
+    {
+        /** @var User|null $user */
+        $user = Auth::user();
+        abort_if(! ($user?->hasRole('med-tech') && $user?->hasPermission('lis.results.correct')), 403, 'Only authorized laboratory personnel can correct released laboratory results.');
+        abort_if($labResult->status !== 'Released', 403, 'Only released results use the correction workflow. Unreleased results can be edited directly.');
+
+        $newValue   = (string) $request->result_value;
+        $newRemarks = $request->filled('remarks') ? trim((string) $request->remarks) : $labResult->remarks;
+
+        if ($newValue === (string) $labResult->result_value && (string) $newRemarks === (string) $labResult->remarks) {
+            return back()->withErrors(['result_value' => 'The corrected result is identical to the current released result. Nothing to correct.'])->withInput();
+        }
+
+        $originalValue = $labResult->result_value;
+
+        $correction = DB::transaction(function () use ($labResult, $user, $request, $newValue, $newRemarks) {
+            $locked = LabResult::whereKey($labResult->id)->lockForUpdate()->firstOrFail();
+
+            $record = LabResultCorrection::create([
+                'lab_result_id'         => $locked->id,
+                'original_value'        => $locked->result_value,
+                'original_remarks'      => $locked->remarks,
+                'original_status'       => $locked->status,
+                'original_validated_by' => $locked->validated_by,
+                'original_validated_at' => $locked->validated_at,
+                'original_released_by'  => $locked->released_by,
+                'original_released_at'  => $locked->released_at,
+                'corrected_value'       => $newValue,
+                'corrected_remarks'     => $newRemarks,
+                'reason'                => trim((string) $request->correction_reason),
+                'corrected_by'          => $user->id,
+                'corrected_at'          => now(),
+            ]);
+
+            // Original validation / release attribution is intentionally left untouched (never fabricated or replaced);
+            // the correction record carries the corrector and timestamp.
+            $locked->update([
+                'result_value' => $newValue,
+                'remarks'      => $newRemarks,
+            ]);
+
+            $this->criticalAlertService->evaluateResult($locked->fresh(), $user);
+
+            $labRequest = $locked->requestItem?->labRequest;
+            if ($labRequest?->doctor_id) {
+                \App\Services\NotificationService::notifyUser(
+                    $labRequest->doctor_id,
+                    'lab_result',
+                    'Laboratory Result Corrected',
+                    "A released laboratory result for Request {$labRequest->request_no} was corrected. Please review the updated result.",
+                    'lis',
+                    route('lab.results.show', $locked),
+                    'urgent'
+                );
+            }
+
+            return $record;
+        });
+
+        ActivityLog::create([
+            'user_id'       => Auth::id(),
+            'action'        => 'Lab Result Corrected',
+            'module'        => 'Laboratory',
+            'severity'      => ActivityLog::SEVERITY_WARNING,
+            'result'        => ActivityLog::RESULT_SUCCESS,
+            'description'   => sprintf(
+                'Released lab result #%d corrected (correction #%d). Original: "%s" → Corrected: "%s". Reason: %s',
+                $labResult->id,
+                $correction->id,
+                (string) $originalValue,
+                $newValue,
+                $correction->reason
+            ),
+            'loggable_type' => LabResult::class,
+            'loggable_id'   => $labResult->id,
+            'ip_address'    => request()->ip(),
+            'logged_at'     => now(),
+        ]);
+
+        return redirect()->route('lab.results.show', $labResult)
+                         ->with('success', 'Released result corrected. The original result and correction history have been preserved.');
     }
 
     public function destroy(LabResult $labResult): RedirectResponse
@@ -218,6 +389,10 @@ class LabResultController extends Controller
         abort_if(! ($user?->hasRole('med-tech') && $user?->hasPermission('lis.results.verify')), 403, 'Only authorized personnel with verification authority can validate laboratory results.');
         abort_if($labResult->status !== 'Encoded', 403, 'Only encoded results can be validated.');
 
+        if ($blocked = $this->blockNonConformingResult($labResult)) {
+            return $blocked;
+        }
+
         DB::transaction(function () use ($labResult, $user) {
             $labResult->update([
                 'status'       => 'Validated',
@@ -252,6 +427,10 @@ class LabResultController extends Controller
         abort_if(! ($user?->hasRole('med-tech') && $user?->hasPermission('lis.results.release')), 403, 'Only authorized personnel with release authority can release laboratory results.');
         abort_if($labResult->status !== 'Validated', 403, 'Only validated results can be released.');
 
+        if ($blocked = $this->blockNonConformingResult($labResult)) {
+            return $blocked;
+        }
+
         DB::transaction(function () use ($labResult, $user) {
             $labResult->update([
                 'status'      => 'Released',
@@ -264,15 +443,9 @@ class LabResultController extends Controller
                 $this->specimenService->markCompletedForItem($item, $user);
             }
 
-            // Check if all items have released results -> update request status
+            // Synchronize overall request status (Partially Completed vs Completed)
             $labRequest = $labResult->requestItem->labRequest;
-            $allReleased = $labRequest->items()
-                ->whereDoesntHave('result', fn ($q) => $q->where('status', 'Released'))
-                ->doesntExist();
-
-            if ($allReleased) {
-                $labRequest->update(['status' => 'Completed', 'completed_at' => now()]);
-            }
+            $labRequest->syncOverallStatus();
 
             if ($labRequest->doctor_id) {
                 \App\Services\NotificationService::notifyUser(
@@ -303,6 +476,24 @@ class LabResultController extends Controller
         return back()->with('success', 'Result released successfully.');
     }
 
+    /**
+     * Prevent validation/release of a stored value that does not conform to the Test Catalog result format
+     * (e.g. text recorded on a quantitative test). The result must be edited first.
+     */
+    protected function blockNonConformingResult(LabResult $labResult): ?RedirectResponse
+    {
+        $labResult->loadMissing('requestItem.labTest');
+        $presentation = $labResult->presentation();
+
+        if (! $presentation['format_valid']) {
+            return back()->withErrors([
+                'result_value' => ($labResult->requestItem?->labTest?->name ?? 'This test') . ': ' . $presentation['format_issue'] . ' Edit the result to a value that matches the Test Catalog format before validation or release.',
+            ]);
+        }
+
+        return null;
+    }
+
     /** Print-friendly view for individual lab result. */
     public function print(LabResult $labResult): View
     {
@@ -315,7 +506,17 @@ class LabResultController extends Controller
         }
 
         $labRequest = $labResult->requestItem->labRequest;
-        $labRequest->load('patient', 'doctor', 'items.labTest.category', 'items.result.technologist');
+        $labRequest->load([
+            'patient',
+            'doctor',
+            'specimens',
+            'items.labTest.category',
+            'items.labTest.activeReferenceRanges',
+            'items.currentSpecimenAssignment.specimen',
+            'items.result.technologist',
+            'items.result.validatedBy',
+            'items.result.releasedBy',
+        ]);
 
         return view('lab.requests.print', compact('labRequest'));
     }

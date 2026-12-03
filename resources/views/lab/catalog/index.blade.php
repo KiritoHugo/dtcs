@@ -54,6 +54,16 @@
     </div>
 </div>
 
+@if(($summary['incomplete_config'] ?? 0) > 0)
+<div class="alert alert-warning border d-flex align-items-center justify-content-between gap-2 small mb-3">
+    <div>
+        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+        <strong>{{ $summary['incomplete_config'] }} active test(s)</strong> have missing Specimen Type or Collection Container configurations and cannot be ordered until completed.
+    </div>
+    <a href="{{ route('lab.catalog.index', ['config_status' => 'incomplete']) }}" class="btn btn-sm btn-warning py-0 px-2 text-nowrap">View Incomplete</a>
+</div>
+@endif
+
 <div class="alert alert-light border d-flex align-items-center gap-2 small mb-3">
     <i class="bi bi-lock-fill text-primary"></i>
     <div>
@@ -78,8 +88,13 @@
                     <option value="{{ $st }}" {{ request('availability') === $st ? 'selected' : '' }}>{{ $st }}</option>
                 @endforeach
             </select>
+            <select name="config_status" class="form-select form-select-sm" style="max-width: 185px;" onchange="this.form.submit()">
+                <option value="">All Specimen Config</option>
+                <option value="complete" {{ request('config_status') === 'complete' ? 'selected' : '' }}>Configured</option>
+                <option value="incomplete" {{ request('config_status') === 'incomplete' ? 'selected' : '' }}>Incomplete Config</option>
+            </select>
             <button type="submit" class="btn btn-sm btn-outline-primary">Filter</button>
-            @if(request()->hasAny(['search', 'category_id', 'availability']))
+            @if(request()->hasAny(['search', 'category_id', 'availability', 'config_status']))
                 <a href="{{ route('lab.catalog.index') }}" class="btn btn-sm btn-outline-secondary">Clear</a>
             @endif
         </form>
@@ -115,9 +130,22 @@
                             </td>
                             <td>{{ $test->category?->name ?? 'General' }}</td>
                             <td>
-                                <div>{{ $test->specimen_type ?: 'Standard' }}</div>
-                                @if($test->required_container)
-                                    <div class="text-muted" style="font-size: 0.72rem;">{{ $test->required_container }}</div>
+                                @if($test->is_panel)
+                                    <span class="badge bg-info-subtle text-info-emphasis border">Panel &middot; Per Component</span>
+                                    @if(! $test->hasCompleteSpecimenConfig())
+                                        <div class="text-danger mt-1" style="font-size: 0.72rem;"><i class="bi bi-exclamation-circle me-1"></i>Component config incomplete</div>
+                                    @endif
+                                @else
+                                    @if($test->hasValidSpecimenType())
+                                        <div class="fw-medium">{{ $test->specimen_type }}</div>
+                                    @else
+                                        <span class="badge bg-danger-subtle text-danger border">Missing Specimen Type</span>
+                                    @endif
+                                    @if($test->hasValidRequiredContainer())
+                                        <div class="text-muted" style="font-size: 0.72rem;">{{ $test->required_container }}</div>
+                                    @else
+                                        <div class="mt-1"><span class="badge bg-warning-subtle text-warning-emphasis border">Missing Container</span></div>
+                                    @endif
                                 @endif
                             </td>
                             <td>{{ $test->unit ?: '—' }}</td>

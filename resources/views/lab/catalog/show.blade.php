@@ -36,19 +36,138 @@
         </div>
 
         {{-- Technical Configuration Form (NO price input) --}}
+        @php
+            $currentSpecimenType = old('specimen_type', $labTest->specimen_type);
+            $isCustomSpecType = $currentSpecimenType && $currentSpecimenType !== '__custom__' && ! in_array($currentSpecimenType, $specimenTypeOptions, true);
+            $currentContainer = old('required_container', $labTest->required_container);
+            $isCustomContainer = $currentContainer && $currentContainer !== '__custom__' && ! in_array($currentContainer, $containerOptions, true);
+            $isCompleteSpecimen = $labTest->hasCompleteSpecimenConfig();
+            $requiresSpecimenFields = $labTest->is_active && ! $labTest->is_panel && ($labTest->availability_status ?? 'Available') !== \App\Models\LabTest::AVAILABILITY_UNAVAILABLE;
+        @endphp
         <div class="card border-0 shadow-sm mb-3">
-            <div class="card-header bg-white py-3 fw-bold">
-                <i class="bi bi-sliders me-2 text-primary"></i>Technical Specification
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <span class="fw-bold"><i class="bi bi-sliders me-2 text-primary"></i>Technical Specification</span>
+                @if($isCompleteSpecimen)
+                    <span class="badge bg-success-subtle text-success border">Specimen Configured</span>
+                @else
+                    <span class="badge bg-danger-subtle text-danger border">Incomplete Specimen Config</span>
+                @endif
             </div>
             <form method="POST" action="{{ route('lab.catalog.update-technical', $labTest) }}" class="card-body">
                 @csrf @method('PATCH')
+
+                @if(! $isCompleteSpecimen && $labTest->is_active && ! $labTest->is_panel)
+                    <div class="alert alert-warning py-2 px-3 small mb-3">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                        <strong>Incomplete Specimen Configuration:</strong> Missing {{ implode(' and ', $labTest->getMissingSpecimenFields()) }}. Doctors cannot submit laboratory requests for this test until configured (or set to Temporarily Unavailable).
+                    </div>
+                @endif
+
                 <div class="mb-2">
-                    <label class="form-label small fw-semibold">Specimen Type</label>
-                    <input type="text" name="specimen_type" class="form-control form-control-sm" value="{{ old('specimen_type', $labTest->specimen_type) }}" placeholder="e.g. Whole Blood (EDTA), Serum, Urine" {{ $canManageTechnical ? '' : 'disabled' }}>
+                    <label for="specimenTypeSelect" class="form-label small fw-semibold">
+                        Specimen Type @if($requiresSpecimenFields)<span class="text-danger">*</span>@endif
+                    </label>
+                    <select id="specimenTypeSelect"
+                            name="specimen_type"
+                            class="form-select form-select-sm @error('specimen_type') is-invalid @enderror"
+                            {{ $canManageTechnical ? '' : 'disabled' }}>
+                        <option value="">-- Select Specimen Type --</option>
+                        @foreach($specimenTypeOptions as $opt)
+                            <option value="{{ $opt }}" {{ ($currentSpecimenType === $opt) ? 'selected' : '' }}>{{ $opt }}</option>
+                        @endforeach
+                        <option value="__custom__" {{ ($currentSpecimenType === '__custom__' || $isCustomSpecType) ? 'selected' : '' }}>Other / Custom Specimen Type…</option>
+                    </select>
+                    <input type="text"
+                           id="specimenTypeCustomInput"
+                           name="specimen_type_custom"
+                           class="form-control form-control-sm mt-1 {{ ($currentSpecimenType === '__custom__' || $isCustomSpecType) ? '' : 'd-none' }}"
+                           value="{{ old('specimen_type_custom', $isCustomSpecType ? $currentSpecimenType : '') }}"
+                           placeholder="Enter approved specimen type (avoid duplicates)"
+                           {{ $canManageTechnical ? '' : 'disabled' }}>
+                    @error('specimen_type')
+                        <div class="invalid-feedback d-block">{{ $message }}</div>
+                    @enderror
+                </div>
+
+                <div class="mb-2">
+                    <label for="requiredContainerSelect" class="form-label small fw-semibold">
+                        Collection Container @if($requiresSpecimenFields)<span class="text-danger">*</span>@endif
+                    </label>
+                    <select id="requiredContainerSelect"
+                            name="required_container"
+                            class="form-select form-select-sm @error('required_container') is-invalid @enderror"
+                            {{ $canManageTechnical ? '' : 'disabled' }}>
+                        <option value="">-- Select Collection Container --</option>
+                        @foreach($containerOptions as $opt)
+                            <option value="{{ $opt }}" {{ ($currentContainer === $opt) ? 'selected' : '' }}>{{ $opt }}</option>
+                        @endforeach
+                        <option value="__custom__" {{ ($currentContainer === '__custom__' || $isCustomContainer) ? 'selected' : '' }}>Other / Custom Container…</option>
+                    </select>
+                    <input type="text"
+                           id="requiredContainerCustomInput"
+                           name="required_container_custom"
+                           class="form-control form-control-sm mt-1 {{ ($currentContainer === '__custom__' || $isCustomContainer) ? '' : 'd-none' }}"
+                           value="{{ old('required_container_custom', $isCustomContainer ? $currentContainer : '') }}"
+                           placeholder="Enter approved collection container / tube"
+                           {{ $canManageTechnical ? '' : 'disabled' }}>
+                    @error('required_container')
+                        <div class="invalid-feedback d-block">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Min Specimen Volume</label>
+                        <input type="text" name="min_specimen_volume" class="form-control form-control-sm" value="{{ old('min_specimen_volume', $labTest->min_specimen_volume) }}" placeholder="e.g. 3 mL, 10 mL" {{ $canManageTechnical ? '' : 'disabled' }}>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Result Type</label>
+                        @php $currentResultType = old('result_type', $labTest->result_type ?? 'Numeric'); @endphp
+                        <select id="resultTypeSelect" name="result_type" class="form-select form-select-sm" {{ $canManageTechnical ? '' : 'disabled' }}>
+                            @foreach(\App\Models\LabTest::RESULT_TYPES as $rt)
+                                <option value="{{ $rt }}" {{ $currentResultType === $rt ? 'selected' : '' }}>{{ $rt }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+                <div class="mb-2 {{ $currentResultType === 'Qualitative' ? '' : 'd-none' }}" id="qualitativeOptionsWrap">
+                    <label for="qualitativeOptionsInput" class="form-label small fw-semibold">
+                        Approved Qualitative Values <span class="text-danger">*</span>
+                    </label>
+                    <input type="text"
+                           id="qualitativeOptionsInput"
+                           name="qualitative_options_text"
+                           class="form-control form-control-sm @error('qualitative_options_text') is-invalid @enderror"
+                           value="{{ old('qualitative_options_text', implode(', ', $labTest->getApprovedQualitativeValues())) }}"
+                           placeholder="e.g. Positive, Negative or Reactive, Non-reactive"
+                           {{ $canManageTechnical ? '' : 'disabled' }}>
+                    <div class="form-text small">Comma-separated list of approved values allowed during result encoding. No numeric unit is appended.</div>
+                    @error('qualitative_options_text')
+                        <div class="invalid-feedback d-block">{{ $message }}</div>
+                    @enderror
                 </div>
                 <div class="mb-2">
-                    <label class="form-label small fw-semibold">Required Container</label>
-                    <input type="text" name="required_container" class="form-control form-control-sm" value="{{ old('required_container', $labTest->required_container) }}" placeholder="e.g. Lavender-top EDTA Tube" {{ $canManageTechnical ? '' : 'disabled' }}>
+                    <label class="form-label small fw-semibold">Specimen Handling Instructions</label>
+                    <input type="text" name="handling_instructions" class="form-control form-control-sm" value="{{ old('handling_instructions', $labTest->handling_instructions) }}" placeholder="e.g. Room temp, Keep on ice, Protect from light" {{ $canManageTechnical ? '' : 'disabled' }}>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Collection Instructions</label>
+                    <textarea name="collection_instructions" rows="2" class="form-control form-control-sm" placeholder="Patient prep or collection protocol..." {{ $canManageTechnical ? '' : 'disabled' }}>{{ old('collection_instructions', $labTest->collection_instructions) }}</textarea>
+                </div>
+                <div class="row g-2 mb-2 small">
+                    <div class="col-6">
+                        <input type="hidden" name="fasting_required" value="0">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="fasting_required" value="1" id="chkFasting" {{ old('fasting_required', $labTest->fasting_required) ? 'checked' : '' }} {{ $canManageTechnical ? '' : 'disabled' }}>
+                            <label class="form-check-label" for="chkFasting">Fasting Required</label>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <input type="hidden" name="allow_specimen_sharing" value="0">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="allow_specimen_sharing" value="1" id="chkSharing" {{ old('allow_specimen_sharing', $labTest->allow_specimen_sharing ?? true) ? 'checked' : '' }} {{ $canManageTechnical ? '' : 'disabled' }}>
+                            <label class="form-check-label" for="chkSharing">Allow Specimen Sharing</label>
+                        </div>
+                    </div>
                 </div>
                 <div class="row g-2 mb-2">
                     <div class="col-md-6">
@@ -236,6 +355,87 @@
                 </form>
             </div>
         @endif
+
+        @if($labTest->is_panel)
+            <div class="card border-0 shadow-sm mt-3">
+                <div class="card-header bg-white py-3 fw-bold">
+                    <i class="bi bi-diagram-3 me-2 text-info"></i>Panel Component Specimen Requirements ({{ $labTest->panelComponents->count() }})
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Component Test</th>
+                                    <th>Specimen Type</th>
+                                    <th>Collection Container</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($labTest->panelComponents as $comp)
+                                    <tr>
+                                        <td>
+                                            <span class="fw-semibold">{{ $comp->name }}</span>
+                                            <span class="font-monospace text-muted">({{ $comp->code }})</span>
+                                        </td>
+                                        <td>
+                                            @if($comp->hasValidSpecimenType())
+                                                {{ $comp->specimen_type }}
+                                            @else
+                                                <span class="badge bg-danger-subtle text-danger border">Missing</span>
+                                            @endif
+                                        </td>
+                                        <td>
+                                            @if($comp->hasValidRequiredContainer())
+                                                {{ $comp->required_container }}
+                                            @else
+                                                <span class="badge bg-danger-subtle text-danger border">Missing</span>
+                                            @endif
+                                        </td>
+                                        <td class="text-end">
+                                            <a href="{{ route('lab.catalog.show', $comp) }}" class="btn btn-xs btn-outline-primary py-0 px-2">Configure</a>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="4" class="text-center py-3 text-danger">No component tests linked to this panel.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        @endif
     </div>
 </div>
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    function bindCustomToggle(selectId, inputId) {
+        const sel = document.getElementById(selectId);
+        const inp = document.getElementById(inputId);
+        if (!sel || !inp) return;
+        const sync = () => {
+            const isCustom = sel.value === '__custom__';
+            inp.classList.toggle('d-none', !isCustom);
+            if (isCustom) inp.focus();
+        };
+        sel.addEventListener('change', sync);
+    }
+    bindCustomToggle('specimenTypeSelect', 'specimenTypeCustomInput');
+    bindCustomToggle('requiredContainerSelect', 'requiredContainerCustomInput');
+
+    const rtSel = document.getElementById('resultTypeSelect');
+    const qualWrap = document.getElementById('qualitativeOptionsWrap');
+    if (rtSel && qualWrap) {
+        rtSel.addEventListener('change', () => {
+            qualWrap.classList.toggle('d-none', rtSel.value !== 'Qualitative');
+        });
+    }
+});
+</script>
+@endpush
 @endsection

@@ -56,9 +56,14 @@
                                         data-patient-no="{{ $req->patient->patient_no }}"
                                         data-doctor-name="{{ $req->doctor->name ?? '—' }}"
                                         data-diet-type="{{ $req->diet_type }}"
-                                        data-allergies="{{ $req->allergies ?: 'None recorded' }}"
-                                        data-restrictions="{{ $req->food_restrictions ?: 'None recorded' }}"
-                                        data-clinical-notes="{{ $req->clinical_notes ?: 'None recorded' }}"
+                                         data-allergies="{{ $req->allergies ?: 'None recorded' }}"
+                                         data-intolerances="{{ !empty($req->normalized_intolerances) ? implode(', ', $req->normalized_intolerances) : 'None recorded' }}"
+                                         data-restrictions="{{ $req->food_restrictions ?: 'None recorded' }}"
+                                         data-texture="{{ $req->food_texture ?: 'Not specified' }}"
+                                         data-fluid-consistency="{{ $req->fluid_consistency ?: 'Not specified' }}"
+                                         data-fluid-restriction="{{ $req->fluid_restriction_ml ? number_format($req->fluid_restriction_ml) . ' mL / 24 hrs' : 'None' }}"
+                                         data-clinical-indication="{{ $req->clinical_indication ?: 'Not specified' }}"
+                                         data-clinical-notes="{{ $req->clinical_notes ?: 'None recorded' }}"
                                         {{ (old('diet_request_id', request('diet_request_id')) == $req->id) ? 'selected' : '' }}>
                                     {{ $req->request_no }} — {{ $req->patient->last_name }}, {{ $req->patient->first_name }} (Diet: {{ $req->diet_type }})
                                 </option>
@@ -102,6 +107,24 @@
                                 {{ $activeRequest?->diet_type ?? '—' }}
                             </span>
                         </div>
+                        <div class="col-md-4 mt-2">
+                            <span class="text-muted d-block">Texture / Fluid</span>
+                            <div class="fw-semibold text-dark" id="summary-texture-fluid">
+                                {{ $activeRequest ? (($activeRequest->food_texture ?: 'Standard') . ' / ' . ($activeRequest->fluid_consistency ?: 'Standard')) : '—' }}
+                            </div>
+                        </div>
+                        <div class="col-md-4 mt-2">
+                            <span class="text-muted d-block">Fluid Restriction</span>
+                            <div class="fw-semibold text-dark" id="summary-fluid-restriction">
+                                {{ $activeRequest && $activeRequest->fluid_restriction_ml ? (number_format($activeRequest->fluid_restriction_ml) . ' mL / 24 hrs') : 'None' }}
+                            </div>
+                        </div>
+                        <div class="col-md-4 mt-2">
+                            <span class="text-muted d-block">Food Intolerances</span>
+                            <div class="fw-semibold text-dark" id="summary-intolerances">
+                                {{ $activeRequest && !empty($activeRequest->normalized_intolerances) ? implode(', ', $activeRequest->normalized_intolerances) : 'None recorded' }}
+                            </div>
+                        </div>
                         <div class="col-md-6 mt-2">
                             <span class="text-danger fw-semibold d-block">
                                 <i class="bi bi-exclamation-triangle me-1"></i>Food Allergies
@@ -120,9 +143,12 @@
                         </div>
                         <div class="col-12 mt-2">
                             <span class="text-muted fw-semibold d-block">
-                                <i class="bi bi-journal-medical me-1"></i>Clinical Notes
+                                <i class="bi bi-journal-medical me-1"></i>Clinical Indication &amp; Notes
                             </span>
                             <div class="p-2 rounded bg-white border text-dark mt-1" id="summary-clinical-notes">
+                                @if($activeRequest && $activeRequest->clinical_indication)
+                                    <strong>Indication:</strong> {{ $activeRequest->clinical_indication }}<br>
+                                @endif
                                 {{ $activeRequest ? ($activeRequest->clinical_notes ?: 'None recorded') : 'None recorded' }}
                             </div>
                         </div>
@@ -136,15 +162,28 @@
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label fw-semibold">Diet Plan Details &amp; Instructions <span class="text-danger">*</span></label>
-                    <textarea name="plan_details" class="form-control @error('plan_details') is-invalid @enderror" rows="5" placeholder="Enter specific breakfast, lunch, dinner guidelines, meal sizing, and prep instructions (minimum 20 characters)..." required>{{ old('plan_details') }}</textarea>
+                    <label class="form-label fw-semibold">Diet Plan Details &amp; Meal Composition <span class="text-danger">*</span></label>
+                    <textarea name="plan_details" class="form-control @error('plan_details') is-invalid @enderror" rows="4" placeholder="Enter specific breakfast, snacks, lunch, dinner guidelines and nutritional composition (minimum 20 characters)..." required>{{ old('plan_details') }}</textarea>
                     <small class="text-muted">Give comprehensive instructions matching the patient's therapeutic needs.</small>
                     @error('plan_details')<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
 
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Portion Sizes &amp; Serving Guidelines</label>
+                        <textarea name="portion_guidelines" class="form-control @error('portion_guidelines') is-invalid @enderror" rows="3" maxlength="2000" placeholder="e.g. 1/2 cup cooked rice, 90g lean protein per main meal...">{{ old('portion_guidelines') }}</textarea>
+                        @error('portion_guidelines')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Kitchen Preparation Instructions</label>
+                        <textarea name="preparation_instructions" class="form-control @error('preparation_instructions') is-invalid @enderror" rows="3" maxlength="2000" placeholder="Texture prep, allergen cross-contamination precautions, sodium/fluid prep notes...">{{ old('preparation_instructions') }}</textarea>
+                        @error('preparation_instructions')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                </div>
+
                 <div class="mb-0">
                     <label class="form-label fw-semibold">Additional Plan Notes</label>
-                    <textarea name="notes" class="form-control @error('notes') is-invalid @enderror" rows="3" placeholder="Special remarks, scheduling instructions... (optional)">{{ old('notes') }}</textarea>
+                    <textarea name="notes" class="form-control @error('notes') is-invalid @enderror" rows="2" placeholder="Special remarks, scheduling instructions... (optional)">{{ old('notes') }}</textarea>
                     @error('notes')<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
             </div>
@@ -193,18 +232,25 @@
                     @error('start_date')<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
 
-                <div class="mb-0">
+                <div class="mb-3">
                     <label class="form-label fw-semibold">End Date</label>
                     <input type="date" name="end_date" class="form-control @error('end_date') is-invalid @enderror" value="{{ old('end_date') }}">
                     @error('end_date')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+
+                <div class="mb-0">
+                    <label class="form-label fw-semibold">Plan Review Date</label>
+                    <input type="date" name="review_date" class="form-control @error('review_date') is-invalid @enderror" value="{{ old('review_date') }}">
+                    @error('review_date')<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
             </div>
         </div>
     </div>
 </div>
 
-<div class="d-flex gap-2">
-    <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Save Diet Plan</button>
+<div class="d-flex flex-wrap gap-2">
+    <button type="submit" name="save_mode" value="Active" class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Save &amp; Activate Diet Plan</button>
+    <button type="submit" name="save_mode" value="Draft" class="btn btn-outline-primary"><i class="bi bi-file-earmark-text me-1"></i>Save as Draft</button>
     <a href="{{ route('diet.plans.index') }}" class="btn btn-outline-secondary">Cancel</a>
 </div>
 </form>
@@ -229,9 +275,24 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('summary-patient-no').textContent = option.dataset.patientNo || '';
         document.getElementById('summary-doctor-name').textContent = option.dataset.doctorName || '—';
         document.getElementById('summary-diet-type').textContent = option.dataset.dietType || '—';
+        document.getElementById('summary-texture-fluid').textContent = (option.dataset.texture || 'Standard') + ' / ' + (option.dataset.fluidConsistency || 'Standard');
+        document.getElementById('summary-fluid-restriction').textContent = option.dataset.fluidRestriction || 'None';
+        document.getElementById('summary-intolerances').textContent = option.dataset.intolerances || 'None recorded';
         document.getElementById('summary-allergies').textContent = option.dataset.allergies || 'None recorded';
         document.getElementById('summary-restrictions').textContent = option.dataset.restrictions || 'None recorded';
-        document.getElementById('summary-clinical-notes').textContent = option.dataset.clinicalNotes || 'None recorded';
+
+        const notesEl = document.getElementById('summary-clinical-notes');
+        const indication = option.dataset.clinicalIndication || '';
+        const notes = option.dataset.clinicalNotes || 'None recorded';
+        notesEl.textContent = '';
+        if (indication && indication !== 'Not specified') {
+            const strong = document.createElement('strong');
+            strong.textContent = 'Indication: ';
+            notesEl.appendChild(strong);
+            notesEl.appendChild(document.createTextNode(indication));
+            notesEl.appendChild(document.createElement('br'));
+        }
+        notesEl.appendChild(document.createTextNode(notes));
 
         summaryEl.classList.remove('d-none');
     }

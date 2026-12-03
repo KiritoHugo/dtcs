@@ -9,11 +9,11 @@ use Illuminate\Validation\Validator;
 
 class StoreDietPlanRequest extends FormRequest
 {
-    /** Only physicians author nutrition assessments and diet plans in the Doctor-Managed DNMS workflow. */
+    /** Only Staff – DNMS (`dietitian`) may author and revise operational diet plans. */
     public function authorize(): bool
     {
         $user = $this->user();
-        if (! $user || ! $user->hasRole('doctor')) {
+        if (! $user || ! $user->hasRole('dietitian')) {
             return false;
         }
 
@@ -34,15 +34,20 @@ class StoreDietPlanRequest extends FormRequest
     public function rules(): array
     {
         $rules = [
-            'plan_details'     => 'required|string|min:20',
-            'assessment_notes' => 'nullable|string|max:2000',
-            'total_calories'   => 'nullable|integer|min:500|max:5000',
-            'protein_grams'    => 'nullable|numeric|min:0',
-            'carb_grams'       => 'nullable|numeric|min:0',
-            'fat_grams'        => 'nullable|numeric|min:0',
-            'start_date'       => 'required|date',
-            'end_date'         => 'nullable|date|after:start_date',
-            'notes'            => 'nullable|string|max:1000',
+            'plan_details'             => 'required|string|min:20',
+            'portion_guidelines'       => 'nullable|string|max:2000',
+            'preparation_instructions' => 'nullable|string|max:2000',
+            'assessment_notes'         => 'nullable|string|max:2000',
+            'total_calories'           => 'nullable|integer|min:500|max:5000',
+            'protein_grams'            => 'nullable|numeric|min:0',
+            'carb_grams'               => 'nullable|numeric|min:0',
+            'fat_grams'                => 'nullable|numeric|min:0',
+            'start_date'               => 'required|date',
+            'end_date'                 => 'nullable|date|after:start_date',
+            'review_date'              => 'nullable|date|after_or_equal:start_date',
+            'notes'                    => 'nullable|string|max:1000',
+            'save_mode'                => 'nullable|in:Draft,Active',
+            'supersedes_plan_id'       => 'nullable|integer|exists:diet_plans,id',
         ];
 
         if ($this->isMethod('POST')) {

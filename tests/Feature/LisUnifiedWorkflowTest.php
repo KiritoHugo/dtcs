@@ -89,6 +89,7 @@ class LisUnifiedWorkflowTest extends TestCase
             'name'                        => 'Urinalysis',
             'normal_range'                => 'Clear / Straw',
             'unit'                        => 'qualitative',
+            'result_type'                 => 'Semi-Quantitative',
             'specimen_type'               => 'Urine (Midstream)',
             'required_container'          => 'Sterile Urine Cup',
             'expected_turnaround_minutes' => 45,
@@ -571,12 +572,14 @@ class LisUnifiedWorkflowTest extends TestCase
             ->assertStatus(200)
             ->assertSee('SC-LIS-CTL1');
 
-        // Med-Tech Dashboard & Sidebar checks
+        // Med-Tech Dashboard & Sidebar checks (Specimen Tracking removed from sidebar; Lab Requests integrated)
         $dashRes = $this->actingAs($this->medTech)
             ->withSession(['otp_verified' => true])
             ->get(route('lab.dashboard'));
         $dashRes->assertStatus(200);
-        $dashRes->assertSee('Specimen Tracking');
+        $dashRes->assertDontSee('Specimen Tracking');
+        $dashRes->assertSee('Lab Requests');
+        $dashRes->assertSee('Lab Results');
         $dashRes->assertSee('Critical Alerts');
         $dashRes->assertSee('Test Catalog &amp; Reference Ranges', false);
         $dashRes->assertSee('Lab Resource Monitoring');

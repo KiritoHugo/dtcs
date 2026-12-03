@@ -454,26 +454,49 @@
             color: #ffffff;
             box-shadow: 0 8px 20px -4px rgba(20,199,154,0.32);
             cursor: pointer;
-            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            transition: none !important;
+            animation: none !important;
         }
         .btn-auth:hover {
             background: linear-gradient(135deg, #16d8a7 0%, #0ea37e 100%);
             box-shadow: 0 12px 24px -4px rgba(20,199,154,0.42);
-            transform: translateY(-1px);
+            transform: none !important;
             color: #ffffff;
         }
         .btn-auth:active {
-            transform: translateY(0) scale(0.985);
+            transform: none !important;
             box-shadow: 0 4px 12px -2px rgba(20,199,154,0.25);
         }
         .btn-auth:disabled { opacity: 0.6; transform: none; cursor: not-allowed; box-shadow: none; }
         .btn-auth .btn-icon {
             width: 1.125rem;
             height: 1.125rem;
-            transition: transform 0.2s ease;
+            transition: none !important;
         }
         .btn-auth:hover .btn-icon {
-            transform: translateX(3px);
+            transform: none !important;
+        }
+
+        button,
+        input[type="button"],
+        input[type="submit"],
+        input[type="reset"],
+        [role="button"],
+        .btn,
+        a[class*="btn"] {
+            transition: none !important;
+            animation: none !important;
+        }
+        button:not(.toggle-pw):hover,
+        button:not(.toggle-pw):focus,
+        button:not(.toggle-pw):active,
+        .btn:hover,
+        .btn:focus,
+        .btn:active,
+        a[class*="btn"]:hover,
+        a[class*="btn"]:focus,
+        a[class*="btn"]:active {
+            transform: none !important;
         }
 
         .legal {

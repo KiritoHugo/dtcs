@@ -1,9 +1,13 @@
 @extends('layouts.app')
-@section('title', 'Diet Requests')
-@section('page-title', 'Diet & Nutrition Requests')
+@section('title', auth()->user()->hasRole('doctor') ? 'Diet / Nutrition Orders' : 'Diet Orders')
+@section('page-title', auth()->user()->hasRole('doctor') ? 'Diet / Nutrition Orders' : 'Diet & Nutrition Orders')
 @section('breadcrumb')
-    <li class="breadcrumb-item"><a href="{{ route('diet.dashboard') }}">DNMS</a></li>
-    <li class="breadcrumb-item active">Requests</li>
+    @if(auth()->user()->hasAnyRole(['dietitian', 'admin', 'super_admin']))
+        <li class="breadcrumb-item"><a href="{{ route('diet.dashboard') }}">DNMS</a></li>
+    @else
+        <li class="breadcrumb-item"><a href="{{ route('doctor.dashboard') }}">Dashboard</a></li>
+    @endif
+    <li class="breadcrumb-item active">{{ auth()->user()->hasRole('doctor') ? 'Diet / Nutrition Orders' : 'Diet Orders' }}</li>
 @endsection
 
 @section('content')
@@ -46,26 +50,62 @@
                         <small class="text-muted">{{ $req->patient->patient_no }}</small>
                     </td>
                     <td>{{ $req->doctor->name }}</td>
-                    <td><span class="badge bg-info text-dark" style="font-size: 0.78rem;">{{ $req->diet_type }}</span></td>
                     <td>
-                        @if($req->allergies || $req->food_restrictions)
-                            <div style="font-size:0.75rem; max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                        @if($req->isNpoOrder())
+                            <span class="badge bg-danger" style="font-size: 0.78rem;"><i class="bi bi-exclamation-octagon-fill me-1"></i>{{ $req->diet_type }}</span>
+                        @else
+                            <span class="badge bg-info text-dark" style="font-size: 0.78rem;">{{ $req->diet_type }}</span>
+                        @endif
+                        @if($req->food_texture || $req->fluid_restriction_ml)
+                            <div class="text-muted" style="font-size: 0.72rem; margin-top: 2px;">
+                                @if($req->food_texture) {{ $req->food_texture }} @endif
+                                @if($req->fluid_restriction_ml) · {{ number_format($req->fluid_restriction_ml) }} mL/24h @endif
+                            </div>
+                        @endif
+                    </td>
+                    <td>
+                        @php
+                            $rowIntolerances = $req->normalized_intolerances;
+                        @endphp
+                        @if($req->allergies || !empty($rowIntolerances) || $req->food_restrictions)
+                            <div style="font-size:0.75rem; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                 @if($req->allergies) <strong class="text-danger">Allergies:</strong> {{ $req->allergies }} @endif
-                                @if($req->food_restrictions) | <strong>Restrictions:</strong> {{ $req->food_restrictions }} @endif
+                                @if(!empty($rowIntolerances)) @if($req->allergies) | @endif <strong class="text-info-emphasis">Intolerances:</strong> {{ implode(', ', $rowIntolerances) }} @endif
+                                @if($req->food_restrictions) @if($req->allergies || !empty($rowIntolerances)) | @endif <strong>Restrictions:</strong> {{ $req->food_restrictions }} @endif
                             </div>
                         @else
                             <small class="text-muted">None</small>
                         @endif
                     </td>
-                    <td><span class="badge bg-{{ $req->statusBadge }}">{{ $req->status }}</span></td>
-                    <td><small>{{ $req->requested_at->format('M d, Y H:i') }}</small></td>
+                    <td>
+                        <span class="badge bg-{{ $req->statusBadge }}">{{ $req->clinical_status_label }}</span>
+                        @if($req->dietPlan)
+                            @php
+                                $mTotal = $req->dietPlan->mealSchedules->count();
+                                $mHeld  = $req->dietPlan->mealSchedules->filter(fn($m) => $m->isHeldForNpo())->count();
+                            @endphp
+                            <div class="text-muted" style="font-size:0.7rem; margin-top:2px;">
+                                Plan: <strong>{{ $req->dietPlan->status }}</strong>
+                                @if($mTotal > 0) · {{ $mTotal }} scheduled {{ $mTotal === 1 ? 'meal' : 'meals' }} @endif
+                                @if($mHeld > 0) · <span class="text-danger fw-semibold">{{ $mHeld }} Held (NPO)</span> @endif
+                            </div>
+                        @elseif(!$req->isNpoOrder())
+                            <div class="text-muted" style="font-size:0.7rem; margin-top:2px;">Plan: Not Yet Created</div>
+                        @endif
+                    </td>
+                    <td>
+                        <small>{{ ($req->effective_at ?? $req->requested_at)->format('M d, Y H:i') }}</small>
+                        @if($req->effective_at)
+                            <div class="text-muted" style="font-size:0.68rem;">Effective</div>
+                        @endif
+                    </td>
                     <td>
                         <div class="table-actions">
                             <a href="{{ route('diet.requests.show', $req) }}" class="table-action-btn action-view" title="View Request Details" aria-label="View Request Details"><i class="bi bi-eye"></i></a>
                             @can('update', $req)
                                 <a href="{{ route('diet.requests.edit', $req) }}" class="table-action-btn action-edit" title="Edit Request" aria-label="Edit Request"><i class="bi bi-pencil"></i></a>
                             @endcan
-                            @if($req->status === 'Pending' && !$req->dietPlan)
+                            @if(in_array($req->status, ['Pending', 'Accepted'], true) && !$req->dietPlan && !$req->isNpoOrder())
                                 @can('create', [\App\Models\DietPlan::class, $req])
                                     <a href="{{ route('diet.plans.create', ['diet_request_id' => $req->id]) }}" class="table-action-btn action-success" title="Create Diet Plan" aria-label="Create Diet Plan"><i class="bi bi-file-earmark-plus"></i></a>
                                 @endcan

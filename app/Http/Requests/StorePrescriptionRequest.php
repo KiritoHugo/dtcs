@@ -6,7 +6,10 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StorePrescriptionRequest extends FormRequest
 {
-    public function authorize(): bool { return true; }
+    public function authorize(): bool
+    {
+        return (bool) $this->user()?->hasRole('doctor');
+    }
 
     public function rules(): array
     {

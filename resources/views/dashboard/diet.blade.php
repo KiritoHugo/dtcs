@@ -7,28 +7,6 @@
 
 @section('content')
 
-{{-- ── Quick Action Bar ── --}}
-<div class="card mb-4 border-0 shadow-sm bg-body workspace-header-card">
-    <div class="card-body p-3 workspace-header-body">
-        <div class="workspace-header-title">
-            <span class="badge bg-success bg-opacity-10 text-success fs-6 px-3 py-2">
-                <i class="bi bi-apple me-1"></i> Diet &amp; Nutrition Clinical Workspace
-            </span>
-            <span class="text-muted small d-none d-md-inline dashboard-description">Manage therapeutic nutrition consultations, meal plans, and clinical diet requests.</span>
-        </div>
-        <div class="workspace-header-actions">
-            <a href="{{ route('diet.plans.index') }}" class="btn btn-sm btn-primary">
-                <i class="bi bi-clipboard2-heart me-1"></i> Diet Plans Workspace
-            </a>
-            @can('create', \App\Models\DietRequest::class)
-            <a href="{{ route('diet.requests.create') }}" class="btn btn-sm btn-outline-success">
-                <i class="bi bi-journal-plus me-1"></i> New Diet Request
-            </a>
-            @endcan
-        </div>
-    </div>
-</div>
-
 {{-- ── Stat Cards (Admin & Doctor Style) ── --}}
 <div class="balanced-grid balanced-grid-4 mb-4">
     {{-- Card 1: Total Diet Requests --}}
@@ -106,6 +84,21 @@
             </div>
         </div>
     </a>
+</div>
+
+{{-- ── Clinical Nutrition & Coordination Strip ── --}}
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body py-2 px-3 d-flex flex-wrap gap-3 align-items-center justify-content-between small">
+        <div><span class="text-muted">Accepted Orders:</span> <strong class="text-info">{{ $stats['accepted'] ?? 0 }}</strong></div>
+        <div><span class="text-muted">Returned:</span> <strong class="text-warning">{{ $stats['returned'] ?? 0 }}</strong></div>
+        <div><span class="text-muted">Rejected:</span> <strong class="text-danger">{{ $stats['rejected'] ?? 0 }}</strong></div>
+        <div><span class="text-muted">Cancelled:</span> <strong class="text-dark">{{ $stats['cancelled'] ?? 0 }}</strong></div>
+        <div><span class="text-muted">Draft Plans:</span> <strong>{{ $stats['draft_plans'] ?? 0 }}</strong></div>
+        <div><span class="text-muted">Active NPO:</span> <strong class="text-danger">{{ $stats['active_npo_orders'] ?? 0 }}</strong></div>
+        <div><span class="text-muted">Scheduled Meals:</span> <strong class="text-primary">{{ $stats['meals_scheduled'] ?? 0 }}</strong></div>
+        <div><span class="text-muted">Held (NPO):</span> <strong class="text-danger">{{ $stats['meals_held_npo'] ?? 0 }}</strong></div>
+        <div><span class="text-muted">Coordinated Plans:</span> <strong class="text-success">{{ $stats['coordinated_plans'] ?? 0 }}</strong></div>
+    </div>
 </div>
 
 {{-- ── 3. Main Diet Consultations & Active Plans Work Queue Row ── --}}
@@ -283,7 +276,13 @@
                         </div>
                     </div>
                 </div>
-                @php $rate = $stats['total_requests'] > 0 ? round(($stats['completed_total'] / $stats['total_requests']) * 100) : 0; @endphp
+                @php
+                    $rate = $stats['total_requests'] > 0 ? round(($stats['completed_total'] / $stats['total_requests']) * 100) : 0;
+                    $activePlansTotal = (int) ($stats['active_plans'] ?? 0);
+                    $coordinatedPlans = (int) ($stats['coordinated_plans'] ?? 0);
+                    $coordRate = $activePlansTotal > 0 ? round(($coordinatedPlans / $activePlansTotal) * 100) : 0;
+                    $historicalServedCount = (int) ($stats['meals_delivered'] ?? 0);
+                @endphp
                 <div class="mt-3">
                     <div class="d-flex justify-content-between mb-1">
                         <span class="small text-muted">Consultation Completion Rate</span>
@@ -291,6 +290,32 @@
                     </div>
                     <div class="progress" style="--completion-rate: {{ $rate }}%; height: 8px;">
                         <div class="progress-bar bg-success" role="progressbar" style="width: var(--completion-rate);" aria-valuenow="{{ $rate }}" aria-valuemin="0" aria-valuemax="100"></div>
+                    </div>
+                </div>
+
+                {{-- Dietary Coordination & Scheduled Meals Overview Strip --}}
+                <div class="border-top mt-3 pt-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+                        <span class="small fw-bold text-dark">
+                            <i class="bi bi-clipboard2-check me-1 text-success"></i>Scheduled Meals &amp; Dietary Coordination Overview
+                        </span>
+                        <span class="small fw-semibold text-success">{{ number_format($coordinatedPlans) }} / {{ number_format($activePlansTotal) }} Active Plans Coordinated ({{ $coordRate }}%)</span>
+                    </div>
+                    <div class="progress mb-2" style="height: 7px;">
+                        <div class="progress-bar bg-success" role="progressbar" style="width: {{ $coordRate }}%;" aria-valuenow="{{ $coordRate }}" aria-valuemin="0" aria-valuemax="100"></div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 small">
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Scheduled Meals: {{ number_format($stats['meals_scheduled'] ?? 0) }}</span>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">Coordinated Plans: {{ number_format($coordinatedPlans) }}</span>
+                        @if(($stats['meals_held_npo'] ?? 0) > 0)
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Held (NPO): {{ number_format($stats['meals_held_npo']) }}</span>
+                        @endif
+                        @if(($stats['active_npo_orders'] ?? 0) > 0)
+                            <span class="badge bg-danger text-white">Active NPO Orders: {{ number_format($stats['active_npo_orders']) }}</span>
+                        @endif
+                        @if($historicalServedCount > 0)
+                            <span class="badge bg-secondary-subtle text-secondary border" title="Preserved legacy served meal history">Historical Served Records: {{ number_format($historicalServedCount) }}</span>
+                        @endif
                     </div>
                 </div>
             </div>

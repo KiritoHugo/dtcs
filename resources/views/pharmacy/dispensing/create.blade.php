@@ -453,7 +453,7 @@
             function submitBatchDispensing() {
                 const submitBtn = document.getElementById('submitDispenseBtn');
                 submitBtn.disabled = true;
-                submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Processing...';
+                submitBtn.textContent = 'Processing...';
                 document.getElementById('dispenseBatchForm').submit();
             }
         </script>

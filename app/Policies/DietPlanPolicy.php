@@ -7,65 +7,114 @@ use App\Models\DietRequest;
 use App\Models\User;
 
 /**
- * Policy governing DietPlan access in the Doctor-Managed DNMS workflow.
+ * Policy governing DietPlan lifecycle in the two-role clinical DNMS workflow (Doctor + Dietitian).
  *
- * Doctors create, revise, and complete diet plans for their own authorized patients' diet requests.
- * Admin / Super Admin are read-only observers with no clinical mutation authority.
+ * - Dietitian (`dietitian`): conducts nutrition assessments, authors Draft/Active diet plans, activates Draft plans,
+ *   revises/supersedes, completes, discontinues plans, defines meal schedules, and records dietary coordination.
+ * - Doctor (`doctor`): read-only clinical visibility of plans linked to their own patients' diet orders.
+ * - Admin & Super Admin (`admin`, `super_admin`): strictly read-only monitoring.
  */
 class DietPlanPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->hasAnyRole(['doctor', 'admin', 'super_admin']);
+        return $user->hasAnyRole(['dietitian', 'admin', 'super_admin']);
     }
 
     public function view(User $user, DietPlan $dietPlan): bool
     {
-        if ($user->hasAnyRole(['admin', 'super_admin'])) {
+        if ($user->hasAnyRole(['dietitian', 'admin', 'super_admin'])) {
             return true;
         }
 
         return $user->hasRole('doctor') && $this->isOwnedByDoctor($user, $dietPlan);
     }
 
-    /**
-     * Only doctors may create diet plans, and when a specific DietRequest is supplied,
-     * the doctor must own the request and be authorized for the patient.
-     */
     public function create(User $user, ?DietRequest $dietRequest = null): bool
     {
-        if (! $user->hasRole('doctor')) {
-            return false;
-        }
-
-        if ($dietRequest !== null) {
-            return (int) $dietRequest->doctor_id === (int) $user->id
-                && $dietRequest->patient !== null
-                && $dietRequest->patient->isAuthorizedForDoctor($user);
-        }
-
-        return true;
+        return $user->hasRole('dietitian');
     }
 
     public function update(User $user, DietPlan $dietPlan): bool
     {
-        return $user->hasRole('doctor')
-            && $this->isOwnedByDoctor($user, $dietPlan)
-            && $dietPlan->status !== 'Completed';
+        return $user->hasRole('dietitian')
+            && ! $dietPlan->isTerminal();
+    }
+
+    public function activate(User $user, DietPlan $dietPlan): bool
+    {
+        return $user->hasRole('dietitian')
+            && $dietPlan->status === 'Draft';
+    }
+
+    /**
+     * Authorize Dietitian to extend an Active, Revised, On Hold, or Expired diet plan's effective dates
+     * while preserving original effective dates and audit history.
+     */
+    public function extend(User $user, DietPlan $dietPlan): bool
+    {
+        return $user->hasRole('dietitian')
+            && in_array($dietPlan->status, ['Active', 'Revised', 'On Hold', 'Expired'], true);
     }
 
     public function complete(User $user, DietPlan $dietPlan): bool
     {
-        return $user->hasRole('doctor')
-            && $this->isOwnedByDoctor($user, $dietPlan)
-            && $dietPlan->status !== 'Completed';
+        return $user->hasRole('dietitian')
+            && in_array($dietPlan->status, ['Active', 'Revised'], true)
+            && ! $dietPlan->isExpired();
+    }
+
+    public function discontinue(User $user, DietPlan $dietPlan): bool
+    {
+        return $user->hasRole('dietitian')
+            && in_array($dietPlan->status, ['Draft', 'Active', 'Revised', 'On Hold', 'Expired'], true);
     }
 
     public function delete(User $user, DietPlan $dietPlan): bool
     {
-        return $user->hasRole('doctor')
-            && $this->isOwnedByDoctor($user, $dietPlan)
-            && $dietPlan->status !== 'Completed';
+        return $user->hasRole('dietitian')
+            && ! $dietPlan->isTerminal()
+            && ! $dietPlan->isExpired();
+    }
+
+    /**
+     * Define / schedule meals under a Diet Plan (Dietitian only, non-terminal and non-expired plans).
+     */
+    public function scheduleMeals(User $user, DietPlan $dietPlan): bool
+    {
+        return $user->hasRole('dietitian')
+            && ! $dietPlan->isTerminal()
+            && ! $dietPlan->isExpired();
+    }
+
+    /**
+     * Record a versioned Follow-Up or Initial Nutrition Assessment linked to a Diet Plan (Dietitian only, active/non-expired).
+     */
+    public function assess(User $user, DietPlan $dietPlan): bool
+    {
+        return $user->hasRole('dietitian')
+            && ! $dietPlan->isTerminal()
+            && ! $dietPlan->isExpired();
+    }
+
+    /**
+     * Record dietary coordination with the hospital's food service process (Dietitian only, non-terminal and non-expired).
+     */
+    public function coordinate(User $user, DietPlan $dietPlan): bool
+    {
+        return $user->hasRole('dietitian')
+            && ! $dietPlan->isTerminal()
+            && ! $dietPlan->isExpired();
+    }
+
+    /**
+     * Meal status updates within a Diet Plan (Dietitian only, non-terminal and non-expired plans).
+     */
+    public function manageMeals(User $user, DietPlan $dietPlan): bool
+    {
+        return $user->hasRole('dietitian')
+            && ! $dietPlan->isTerminal()
+            && ! $dietPlan->isExpired();
     }
 
     private function isOwnedByDoctor(User $user, DietPlan $dietPlan): bool

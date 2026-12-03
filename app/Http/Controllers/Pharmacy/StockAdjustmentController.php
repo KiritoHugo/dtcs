@@ -50,7 +50,8 @@ class StockAdjustmentController extends Controller
         $user = Auth::user();
         abort_if(
             ! $user
-            || ! $user->hasAnyRole(['pharmacist', 'admin', 'super_admin'])
+            || $user->hasRole('super_admin')
+            || ! $user->hasAnyRole(['pharmacist', 'admin'])
             || ! $user->hasPermission('pms.adjustments.create'),
             403,
             'You do not have permission (pms.adjustments.create) to create stock adjustments.'

@@ -44,7 +44,8 @@ class ProductPricingController extends Controller
         $user = Auth::user();
         abort_if(
             ! $user
-            || ! $user->hasAnyRole(['pharmacist', 'admin', 'super_admin'])
+            || $user->hasRole('super_admin')
+            || ! $user->hasAnyRole(['pharmacist', 'admin'])
             || (
                 ! $user->hasPermission('pms.pricing.manage')
                 && ! $user->hasPermission('pms.pricing.request')

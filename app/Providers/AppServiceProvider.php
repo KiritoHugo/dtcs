@@ -4,11 +4,13 @@ namespace App\Providers;
 
 use App\Models\DietPlan;
 use App\Models\DietRequest;
+use App\Models\MealSchedule;
 use App\Models\Patient;
 use App\Models\SurgeryRequest;
 use App\Models\SurgerySchedule;
 use App\Policies\DietPlanPolicy;
 use App\Policies\DietRequestPolicy;
+use App\Policies\MealSchedulePolicy;
 use App\Policies\PatientPolicy;
 use App\Policies\SurgeryRequestPolicy;
 use App\Policies\SurgerySchedulePolicy;
@@ -53,6 +55,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(SurgerySchedule::class, SurgerySchedulePolicy::class);
         Gate::policy(DietRequest::class, DietRequestPolicy::class);
         Gate::policy(DietPlan::class, DietPlanPolicy::class);
+        Gate::policy(MealSchedule::class, MealSchedulePolicy::class);
         Paginator::useBootstrapFive();
 
         // Enforce password policy dynamically from hospital settings

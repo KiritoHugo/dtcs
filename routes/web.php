@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Diet\DietPlanController;
 use App\Http\Controllers\Diet\DietRequestController;
+use App\Http\Controllers\Diet\NutritionAssessmentController;
 use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\Lab\LabCriticalAlertController;
 use App\Http\Controllers\Lab\LabRequestController;
@@ -317,16 +318,27 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
                   ->middleware(['role:med-tech', 'permission:lis.results.release'])
                   ->name('results.release');
 
-             // Unified Specimen Tracking
+             // Authorized correction of a RELEASED result (original value + attribution preserved; reason mandatory)
+             Route::patch('results/{labResult}/correct', [LabResultController::class, 'correct'])
+                  ->middleware(['role:med-tech', 'permission:lis.results.correct'])
+                  ->name('results.correct');
+
+             // Specimen Identification, Direct Testing & History (Specimen ID canonical identifier)
              Route::get('specimens', [LabSpecimenController::class, 'index'])
                   ->middleware('role:super_admin,admin,med-tech')
                   ->name('specimens.index');
+             Route::get('specimens/identify', [LabSpecimenController::class, 'identify'])
+                  ->middleware('role:super_admin,admin,med-tech')
+                  ->name('specimens.identify');
              Route::post('specimens', [LabSpecimenController::class, 'store'])
                   ->middleware('role:med-tech')
                   ->name('specimens.store');
              Route::get('specimens/{specimen}', [LabSpecimenController::class, 'show'])
                   ->middleware('role:super_admin,admin,med-tech')
                   ->name('specimens.show');
+             Route::post('specimens/{specimen}/proceed-to-testing', [LabSpecimenController::class, 'proceedToTesting'])
+                  ->middleware('role:med-tech')
+                  ->name('specimens.proceed');
              Route::patch('specimens/{specimen}/receive', [LabSpecimenController::class, 'receive'])
                   ->middleware('role:med-tech')
                   ->name('specimens.receive');
@@ -805,33 +817,55 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
          ->group(function () {
 
              Route::get('/dashboard', [DashboardController::class, 'surgery'])
-                  ->middleware('role:super_admin,admin,doctor,or-coordinator,or-staff')
+                  ->middleware('role:super_admin,admin,or-coordinator,or-staff')
                   ->name('dashboard');
 
+             // Strictly READ-ONLY SORS Lifecycle & Audit Monitoring (Super Admin & Admin oversight)
+             Route::get('/monitoring', [\App\Http\Controllers\Surgery\SorsMonitoringController::class, 'index'])
+                  ->middleware('role:super_admin,admin')
+                  ->name('monitoring');
+
              Route::get('/calendar', [SurgeryScheduleController::class, 'calendar'])
-                  ->middleware('role:super_admin,admin,doctor,or-coordinator,or-staff')
+                  ->middleware('role:super_admin,admin,or-coordinator,or-staff')
                   ->name('calendar');
 
              Route::get('/calendar/events', [SurgeryScheduleController::class, 'calendarEvents'])
-                  ->middleware('role:super_admin,admin,doctor,or-coordinator,or-staff')
+                  ->middleware('role:super_admin,admin,or-coordinator,or-staff')
                   ->name('calendar.events');
 
+             // Clinical surgery request ordering & management (Doctor only)
              Route::resource('requests', SurgeryRequestController::class)
                   ->only(['create', 'store', 'edit', 'update', 'destroy'])
                   ->parameters(['requests' => 'surgeryRequest'])
                   ->middleware('role:doctor');
 
-             Route::resource('requests', SurgeryRequestController::class)
-                  ->only(['index', 'show'])
-                  ->parameters(['requests' => 'surgeryRequest'])
-                  ->middleware('role:super_admin,admin,doctor,or-coordinator');
+             // Surgery requests queue (Doctor sees own clinical requests via scopeVisibleTo; Staff – SORS/Admin monitor department queue)
+             Route::get('requests', [SurgeryRequestController::class, 'index'])
+                  ->middleware('role:super_admin,admin,doctor,or-coordinator,or-staff')
+                  ->name('requests.index');
 
+             // Individual clinical surgery request detail (originating Doctor read-only via policy + SORS/Admin)
+             Route::get('requests/{surgeryRequest}', [SurgeryRequestController::class, 'show'])
+                  ->middleware('role:super_admin,admin,doctor,or-coordinator,or-staff')
+                  ->name('requests.show');
+
+             // Clinical surgery request cancellation (owning Doctor only — SORS Staff never cancels clinical requests)
              Route::patch('requests/{surgeryRequest}/cancel', [SurgeryRequestController::class, 'cancel'])
-                  ->middleware('role:doctor,or-coordinator')
+                  ->middleware('role:doctor')
                   ->name('requests.cancel');
 
+             // Doctor clinical concern / clarification regarding a postponed or replacement OR schedule
+             Route::post('requests/{surgeryRequest}/schedule-concern', [SurgeryRequestController::class, 'raiseScheduleConcern'])
+                  ->middleware('role:doctor')
+                  ->name('requests.schedule-concern');
+
+             // SORS Staff clinical request review & acceptance (Pending -> Accepted / Returned for Clarification / Rejected)
+             Route::patch('requests/{surgeryRequest}/review', [SurgeryRequestController::class, 'review'])
+                  ->middleware('role:or-coordinator')
+                  ->name('requests.review');
+
              Route::get('schedules/{surgerySchedule}/print', [SurgeryScheduleController::class, 'print'])
-                  ->middleware('role:super_admin,admin,doctor,or-coordinator,or-staff')
+                  ->middleware('role:super_admin,admin,or-coordinator,or-staff')
                   ->name('schedules.print');
 
              Route::resource('schedules', SurgeryScheduleController::class)
@@ -842,12 +876,26 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
              Route::resource('schedules', SurgeryScheduleController::class)
                   ->only(['index', 'show'])
                   ->parameters(['schedules' => 'surgerySchedule'])
-                  ->middleware('role:super_admin,admin,doctor,or-coordinator,or-staff');
+                  ->middleware('role:super_admin,admin,or-coordinator,or-staff');
 
              Route::patch('schedules/{surgerySchedule}/cancel', [SurgeryScheduleController::class, 'cancel'])
                   ->middleware('role:or-coordinator')
                   ->name('schedules.cancel');
 
+             Route::post('schedules/{surgerySchedule}/postpone', [SurgeryScheduleController::class, 'postpone'])
+                  ->middleware('role:or-coordinator')
+                  ->name('schedules.postpone');
+
+             Route::post('schedules/{surgerySchedule}/delay', [SurgeryScheduleController::class, 'reportDelay'])
+                  ->middleware('role:or-coordinator,or-staff')
+                  ->name('schedules.delay');
+
+             // Administrative OR schedule approval (Admin only, separate from SORS operational readiness)
+             Route::patch('schedules/{surgerySchedule}/approve', [SurgeryScheduleController::class, 'approve'])
+                  ->middleware(['role:admin', 'permission:sors.schedules.approve'])
+                  ->name('schedules.approve');
+
+             // SORS operational readiness & pre-operative checklist updates (Staff – SORS)
              Route::patch('schedules/{surgerySchedule}/readiness', [SurgeryScheduleController::class, 'updateReadiness'])
                   ->middleware('role:or-coordinator,or-staff')
                   ->name('schedules.readiness');
@@ -869,39 +917,121 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
          ->group(function () {
 
              Route::get('/dashboard', [DashboardController::class, 'diet'])
-                  ->middleware('role:super_admin,admin,doctor,dietitian')
+                  ->middleware('role:super_admin,admin,dietitian')
                   ->name('dashboard');
 
-             // Clinical mutation routes (registered first so /requests/create and /plans/create are not captured by show).
-             // Only the owning clinical role (`doctor`) may mutate; admin / super_admin are read-only monitors.
-             // DietRequestPolicy / DietPlanPolicy additionally enforce ownership, patient authorization & status.
+             // Strictly READ-ONLY DNMS Operational & Lifecycle Monitoring (Admin & Super Admin)
+             Route::get('/monitoring', [\App\Http\Controllers\Diet\DnmsMonitoringController::class, 'index'])
+                  ->middleware('role:super_admin,admin')
+                  ->name('monitoring');
+
+             // Clinical diet prescription / order creation & management (Doctor only)
+             Route::get('requests/patient-context/{patient}', [DietRequestController::class, 'patientContext'])
+                  ->middleware('role:doctor')
+                  ->name('requests.patient-context');
+
              Route::resource('requests', DietRequestController::class)
                   ->parameters(['requests' => 'dietRequest'])
                   ->only(['create', 'store', 'edit', 'update', 'destroy'])
                   ->middleware('role:doctor');
 
-             Route::resource('requests', DietRequestController::class)
-                  ->parameters(['requests' => 'dietRequest'])
-                  ->only(['index', 'show'])
-                  ->middleware('role:super_admin,admin,doctor');
+             // Doctor clinical order cancellation with mandatory reason & operational review protection
+             Route::patch('requests/{dietRequest}/cancel', [DietRequestController::class, 'cancel'])
+                  ->middleware('role:doctor')
+                  ->name('requests.cancel');
+
+             // Doctor clinical order update / amendment (creates new linked order preserving history)
+             Route::get('requests/{dietRequest}/amend', [DietRequestController::class, 'createAmendment'])
+                  ->middleware('role:doctor')
+                  ->name('requests.amend.create');
+
+             Route::post('requests/{dietRequest}/amend', [DietRequestController::class, 'storeAmendment'])
+                  ->middleware('role:doctor')
+                  ->name('requests.amend.store');
+
+             // Doctor clinical order discontinuation (including NPO discontinuation with mandatory reason)
+             Route::patch('requests/{dietRequest}/discontinue', [DietRequestController::class, 'discontinue'])
+                  ->middleware('role:doctor')
+                  ->name('requests.discontinue');
+
+             // Dietitian clinical diet order review (Accept / Return for Clarification / Reject)
+             Route::patch('requests/{dietRequest}/review', [DietRequestController::class, 'review'])
+                  ->middleware('role:dietitian')
+                  ->name('requests.review');
+
+             // Dietitian NPO restriction acknowledgement & automatic meal hold coordination
+             Route::patch('requests/{dietRequest}/acknowledge-npo', [DietRequestController::class, 'acknowledgeNpo'])
+                  ->middleware('role:dietitian')
+                  ->name('requests.acknowledge-npo');
+
+             // Dietitian versioned Nutrition Assessments (Initial / Follow-Up) linked to Diet Order
+             Route::post('requests/{dietRequest}/assessments', [NutritionAssessmentController::class, 'storeForRequest'])
+                  ->middleware('role:dietitian')
+                  ->name('requests.assessments.store');
+
+             // Diet orders queue (Doctor sees own clinical prescriptions via scopeVisibleTo; Dietitian/Admin monitor queue)
+             Route::get('requests', [DietRequestController::class, 'index'])
+                  ->middleware('role:super_admin,admin,doctor,dietitian')
+                  ->name('requests.index');
+
+             // Individual diet order detail (originating Doctor read-only via policy + Dietitian/Admin)
+             Route::get('requests/{dietRequest}', [DietRequestController::class, 'show'])
+                  ->middleware('role:super_admin,admin,doctor,dietitian')
+                  ->name('requests.show');
 
              Route::get('plans/{dietPlan}/print', [DietPlanController::class, 'print'])
-                  ->middleware('role:super_admin,admin,doctor')
+                  ->middleware('role:super_admin,admin,doctor,dietitian')
                   ->name('plans.print');
 
+             // Dietitian operational diet plan authoring, activation, revision, completion & discontinuation
              Route::resource('plans', DietPlanController::class)
                   ->parameters(['plans' => 'dietPlan'])
                   ->only(['create', 'store', 'edit', 'update', 'destroy'])
-                  ->middleware('role:doctor');
+                  ->middleware('role:dietitian');
 
-             Route::resource('plans', DietPlanController::class)
-                  ->parameters(['plans' => 'dietPlan'])
-                  ->only(['index', 'show'])
-                  ->middleware('role:super_admin,admin,doctor');
+             Route::patch('plans/{dietPlan}/activate', [DietPlanController::class, 'activate'])
+                  ->middleware('role:dietitian')
+                  ->name('plans.activate');
+
+             Route::patch('plans/{dietPlan}/extend', [DietPlanController::class, 'extend'])
+                  ->middleware('role:dietitian')
+                  ->name('plans.extend');
+
+             Route::patch('plans/{dietPlan}/discontinue', [DietPlanController::class, 'discontinue'])
+                  ->middleware('role:dietitian')
+                  ->name('plans.discontinue');
+
+             Route::get('plans', [DietPlanController::class, 'index'])
+                  ->middleware('role:super_admin,admin,dietitian')
+                  ->name('plans.index');
+
+             Route::get('plans/{dietPlan}', [DietPlanController::class, 'show'])
+                  ->middleware('role:super_admin,admin,doctor,dietitian')
+                  ->name('plans.show');
 
              Route::patch('plans/{dietPlan}/complete', [DietPlanController::class, 'complete'])
-                  ->middleware('role:doctor')
+                  ->middleware('role:dietitian')
                   ->name('plans.complete');
+
+             // Dietitian versioned Follow-Up Nutrition Assessments linked to Diet Plan
+             Route::post('plans/{dietPlan}/assessments', [NutritionAssessmentController::class, 'storeForPlan'])
+                  ->middleware('role:dietitian')
+                  ->name('plans.assessments.store');
+
+             // Dietitian integrated Dietary Coordination log under Diet Plans & Meals
+             Route::post('plans/{dietPlan}/coordination', [NutritionAssessmentController::class, 'storeCoordination'])
+                  ->middleware('role:dietitian')
+                  ->name('plans.coordination.store');
+
+             // Dietitian meal schedule definition under a plan
+             Route::post('plans/{dietPlan}/meals', [DietPlanController::class, 'storeMeal'])
+                  ->middleware('role:dietitian')
+                  ->name('plans.meals.store');
+
+             // Meal schedule status update under a diet plan (Dietitian only)
+             Route::patch('plans/{dietPlan}/meals/{mealSchedule}/delivery', [DietPlanController::class, 'updateMealDelivery'])
+                  ->middleware('role:dietitian')
+                  ->name('plans.meals.delivery');
 
          });
 
@@ -938,7 +1068,7 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
              });
 
              // ── Surgery Reports ──
-             Route::prefix('surgery')->name('surgery.')->middleware('role:super_admin,admin,doctor,or-coordinator')->group(function () {
+             Route::prefix('surgery')->name('surgery.')->middleware('role:super_admin,admin,or-coordinator')->group(function () {
                  Route::get('/activity',       [\App\Http\Controllers\ReportController::class, 'surgeryActivity'])->name('activity');
                  Route::get('/completed',      [\App\Http\Controllers\ReportController::class, 'surgeryCompleted'])->name('completed');
                  Route::get('/cancelled',      [\App\Http\Controllers\ReportController::class, 'surgeryCancelled'])->name('cancelled');
@@ -946,7 +1076,7 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
              });
 
              // ── Diet & Nutrition Reports ──
-             Route::prefix('diet')->name('diet.')->middleware('role:super_admin,admin,doctor')->group(function () {
+             Route::prefix('diet')->name('diet.')->middleware('role:super_admin,admin,dietitian')->group(function () {
                  Route::get('/activity',  [\App\Http\Controllers\ReportController::class, 'dietActivity'])->name('activity');
                  Route::get('/active',    [\App\Http\Controllers\ReportController::class, 'dietActive'])->name('active');
                  Route::get('/completed', [\App\Http\Controllers\ReportController::class, 'dietCompleted'])->name('completed');

@@ -107,19 +107,23 @@ class DoctorSidebarTest extends TestCase
         // Ensure doctor does NOT have dispensing link
         $this->assertStringNotContainsString(route('pharmacy.dispensing.index'), $sidebarContent);
 
-        // Surgery (SORS)
-        $this->assertStringContainsString('Surgery <span class="sb-badge">SORS</span>', $sidebarContent);
-        $this->assertStringContainsString(route('surgery.dashboard'), $sidebarContent);
+        // CLINICAL ORDERS section exposes Doctor-facing Surgery Requests & Diet / Nutrition Orders (not operational SORS/DNMS pages)
+        $this->assertStringContainsString('CLINICAL ORDERS', $sidebarContent);
+        $this->assertStringContainsString('Surgery Requests <span class="sb-badge">SORS</span>', $sidebarContent);
+        $this->assertStringContainsString('Diet / Nutrition Orders <span class="sb-badge">DNMS</span>', $sidebarContent);
         $this->assertStringContainsString(route('surgery.requests.index'), $sidebarContent);
-        $this->assertStringContainsString(route('surgery.schedules.index'), $sidebarContent);
-        $this->assertStringContainsString(route('surgery.calendar'), $sidebarContent);
+        $this->assertStringContainsString(route('diet.requests.index'), $sidebarContent);
 
-        // Nutrition (DNMS) — simplified sidebar: Overview, Diet Plans, Nutrition Reports (no separate Diet Requests link)
-        $this->assertStringContainsString('Nutrition <span class="sb-badge">DNMS</span>', $sidebarContent);
-        $this->assertStringContainsString(route('diet.dashboard'), $sidebarContent);
-        $this->assertStringContainsString(route('diet.plans.index'), $sidebarContent);
-        $this->assertStringContainsString(route('reports.diet.activity'), $sidebarContent);
-        $this->assertStringNotContainsString(route('diet.requests.index'), $sidebarContent);
+        // SORS & DNMS operational sections remain separated from Doctor sidebar
+        $this->assertStringNotContainsString('Surgery <span class="sb-badge">SORS</span>', $sidebarContent);
+        $this->assertStringNotContainsString(route('surgery.dashboard'), $sidebarContent);
+        $this->assertStringNotContainsString(route('surgery.schedules.index'), $sidebarContent);
+        $this->assertStringNotContainsString(route('surgery.calendar'), $sidebarContent);
+
+        $this->assertStringNotContainsString('Nutrition <span class="sb-badge">DNMS</span>', $sidebarContent);
+        $this->assertStringNotContainsString(route('diet.dashboard'), $sidebarContent);
+        $this->assertStringNotContainsString(route('diet.plans.index'), $sidebarContent);
+        $this->assertStringNotContainsString(route('reports.diet.activity'), $sidebarContent);
 
         // 5. Verify PATIENTS
         $this->assertStringContainsString(route('patients.index'), $sidebarContent);
@@ -171,20 +175,15 @@ class DoctorSidebarTest extends TestCase
             'pharmacy.dashboard',
             'pharmacy.prescriptions.index',
             'pharmacy.medicines.index',
-            // SORS
-            'surgery.dashboard',
+            // Clinical Orders (Doctor-facing SORS & DNMS requests)
             'surgery.requests.index',
-            'surgery.schedules.index',
-            'surgery.calendar',
-            // DNMS
-            'diet.dashboard',
+            'surgery.requests.create',
             'diet.requests.index',
-            'diet.plans.index',
+            'diet.requests.create',
             // PATIENTS
             'patients.index',
             // REPORTS
             'reports.index',
-            'reports.surgery.activity',
         ];
 
         foreach ($routesToTest as $routeName) {
@@ -194,6 +193,19 @@ class DoctorSidebarTest extends TestCase
                 $response->status(),
                 "Doctor must have HTTP 200 access to [{$routeName}] at URL: " . route($routeName)
             );
+        }
+
+        // Separated SORS & DNMS operational routes must return HTTP 403 for Doctor
+        foreach ([
+            'surgery.dashboard',
+            'surgery.schedules.index',
+            'surgery.calendar',
+            'diet.dashboard',
+            'diet.plans.index',
+            'reports.surgery.activity',
+            'reports.diet.activity',
+        ] as $separatedRoute) {
+            $this->actingAs($doctor)->get(route($separatedRoute))->assertStatus(403);
         }
     }
 
@@ -282,14 +294,12 @@ class DoctorSidebarTest extends TestCase
             );
         }
 
-        // Verify all 6 Clinical Reports categories and their routes are rendered on the hub and return HTTP 200
+        // Verify Doctor Clinical Reports categories (LIS, RIS, PMS, Clinical; SORS & DNMS operational reports separated)
         $hubHtml = $response->getContent();
         $expectedReportRoutes = [
             'reports.laboratory.activity',
             'reports.radiology.activity',
             'reports.pharmacy.activity',
-            'reports.surgery.activity',
-            'reports.diet.activity',
             'reports.clinical.patient-activity',
             'reports.clinical.doctor-activity',
             'reports.clinical.services-summary',
@@ -302,12 +312,9 @@ class DoctorSidebarTest extends TestCase
             $subResp->assertStatus(200);
         }
 
-        // Visiting Surgery Reports highlights Clinical Reports as active in the Doctor sidebar
-        $surgReportHtml = $this->actingAs($doctor)->get(route('reports.surgery.activity'))->getContent();
-        $this->assertMatchesRegularExpression(
-            '/<a href="' . preg_quote(route('reports.index'), '/') . '" class="nav-link active">/',
-            $surgReportHtml
-        );
+        // Separated SORS & DNMS operational reports are excluded from Doctor hub and return 403
+        $this->actingAs($doctor)->get(route('reports.surgery.activity'))->assertStatus(403);
+        $this->actingAs($doctor)->get(route('reports.diet.activity'))->assertStatus(403);
     }
 
     /**
@@ -430,11 +437,9 @@ class DoctorSidebarTest extends TestCase
             ->assertDontSee($rx2->prescription_no)
             ->assertDontSee('RestrictedPt');
 
+        // Operational SORS report is forbidden for Doctor (separated to Staff – SORS)
         $this->actingAs($doctor1)->get(route('reports.surgery.activity', ['doctor_id' => $doctor2->id]))
-            ->assertOk()
-            ->assertSee($surg1->request_no)
-            ->assertDontSee($surg2->request_no)
-            ->assertDontSee('RestrictedPt');
+            ->assertStatus(403);
 
         // 2. Patient Clinical Activity Report respects Doctor 1's patient authorization scope
         $this->actingAs($doctor1)->get(route('reports.clinical.patient-activity'))

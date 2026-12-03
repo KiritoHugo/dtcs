@@ -21,28 +21,42 @@ class StoreSurgeryScheduleRequest extends FormRequest
         $existingSchedule = $this->route('surgerySchedule');
         $isUpdate = $existingSchedule !== null;
 
-        return [
-            'surgery_request_id' => $isUpdate
-                ? 'sometimes|required|exists:surgery_requests,id'
-                : 'required|exists:surgery_requests,id',
-            'operating_room_id'  => 'required|exists:operating_rooms,id',
-            'surgical_team_id'   => 'nullable|exists:surgical_teams,id',
-            'scheduled_at'       => $isUpdate ? 'required|date' : 'required|date|after:now',
-            'duration_minutes'   => 'required|integer|min:15|max:600',
-            'status'             => 'sometimes|in:Scheduled,Postponed,Cancelled',
-            'notes'              => 'nullable|string|max:1000',
+        $rules = [
+            'operating_room_id' => 'required|exists:operating_rooms,id',
+            'surgical_team_id'  => 'nullable|exists:surgical_teams,id',
+            'scheduled_at'      => $isUpdate ? 'required|date' : 'required|date|after:now',
+            'duration_minutes'  => 'required|integer|min:15|max:600',
+            'status'            => 'sometimes|in:Scheduled,Delayed,Postponed,Cancelled',
+            'notes'             => 'nullable|string|max:1000',
         ];
+
+        // surgery_request_id is ONLY accepted when creating a new schedule; never editable on update.
+        if (! $isUpdate) {
+            $rules['surgery_request_id'] = 'required|exists:surgery_requests,id';
+        }
+
+        return $rules;
     }
 
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $v) {
+            /** @var SurgerySchedule|null $existingSchedule */
+            $existingSchedule = $this->route('surgerySchedule');
+
+            // 0. Backend lock: Reject any attempt to tamper with surgery_request_id on an existing schedule
+            if ($existingSchedule && $this->has('surgery_request_id') && (int) $this->input('surgery_request_id') !== (int) $existingSchedule->surgery_request_id) {
+                $v->errors()->add(
+                    'surgery_request_id',
+                    'This clinical surgery request is permanently linked to this OR schedule. The request association cannot be changed.'
+                );
+                return;
+            }
+
             if ($v->errors()->isNotEmpty()) {
                 return;
             }
 
-            /** @var SurgerySchedule|null $existingSchedule */
-            $existingSchedule = $this->route('surgerySchedule');
             $ignoreId = $existingSchedule?->id;
 
             $targetStatus = $this->input('status', $existingSchedule?->status ?? 'Scheduled');
@@ -61,34 +75,34 @@ class StoreSurgeryScheduleRequest extends FormRequest
                 return;
             }
 
-            // 2. When creating a new schedule, ensure the SurgeryRequest is Pending and not already scheduled
+            // 2. When creating a new schedule, ensure the SurgeryRequest is Accepted and has no active/completed schedule
             if (! $existingSchedule) {
                 $requestId = (int) $this->input('surgery_request_id');
                 $surgeryRequest = SurgeryRequest::find($requestId);
 
-                if (! $surgeryRequest || $surgeryRequest->status !== 'Pending') {
+                if (! $surgeryRequest || $surgeryRequest->status !== 'Accepted') {
                     $v->errors()->add(
                         'surgery_request_id',
-                        'Only pending surgery requests can be scheduled.'
+                        'Only Accepted surgery requests can be scheduled in an Operating Room.'
                     );
                     return;
                 }
 
                 $alreadyScheduled = SurgerySchedule::where('surgery_request_id', $requestId)
-                    ->whereIn('status', ['Scheduled', 'In Progress'])
+                    ->whereIn('status', ['Scheduled', 'Delayed', 'In Progress', 'Completed'])
                     ->exists();
 
                 if ($alreadyScheduled) {
                     $v->errors()->add(
                         'surgery_request_id',
-                        'This surgery request already has an active operating room schedule.'
+                        'This surgery request already has an active or completed operating room schedule.'
                     );
                     return;
                 }
             }
 
             // 3. Check Operating Room and Surgical Team time-window conflicts for active schedules
-            if (in_array($targetStatus, ['Scheduled', 'In Progress'], true)) {
+            if (in_array($targetStatus, ['Scheduled', 'Delayed', 'In Progress'], true)) {
                 $roomConflict = SurgerySchedule::findRoomConflict($roomId, $scheduledAt, $duration, $ignoreId);
                 if ($roomConflict) {
                     $conflictReqNo = $roomConflict->surgeryRequest?->request_no ?? ('#' . $roomConflict->id);

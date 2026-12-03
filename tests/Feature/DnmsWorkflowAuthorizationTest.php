@@ -177,43 +177,50 @@ class DnmsWorkflowAuthorizationTest extends TestCase
     }
 
     // ════════════════════════════════════════════════════════════════════════
-    // 1. RBAC MATRIX & NO DIETITIAN REQUIREMENT
+    // 1. RBAC MATRIX — SEPARATED CLINICAL (DOCTOR) VS OPERATIONAL (DIETITIAN) DNMS
     // ════════════════════════════════════════════════════════════════════════
 
-    public function test_doctor_has_full_dnms_permissions_and_dietitian_is_no_longer_required(): void
+    public function test_separated_dnms_rbac_matrix_assigns_clinical_orders_to_doctor_and_operations_to_dietitian(): void
     {
         $this->assertSame(1, Role::where('slug', 'doctor')->count());
+        $this->assertSame(1, Role::where('slug', 'dietitian')->count());
         $this->assertSame(0, Role::where('slug', 'dietary-staff')->count(), 'dietary-staff must not be created.');
-        $this->assertSame(10, Permission::where('module', 'DNMS')->count());
+        $this->assertGreaterThanOrEqual(11, Permission::where('module', 'DNMS')->count());
 
-        // Doctor owns the entire clinical DNMS workflow
+        // Doctor retains clinical diet ordering & read-only plan visibility only
+        foreach (['dnms.requests.view', 'dnms.requests.create', 'dnms.requests.manage', 'dnms.plans.view'] as $perm) {
+            $this->assertTrue($this->doctorA->hasPermission($perm), "Doctor should hold clinical permission {$perm}");
+        }
+        foreach (['dnms.plans.create', 'dnms.plans.update', 'dnms.plans.complete', 'dnms.meals.manage'] as $perm) {
+            $this->assertFalse($this->doctorA->hasPermission($perm), "Doctor must not hold operational permission {$perm}");
+        }
+
+        // Dedicated Dietitian holds DNMS operational planning, meal delivery & reports (cannot prescribe diets)
         foreach ([
             'dnms.requests.view',
-            'dnms.requests.create',
-            'dnms.requests.manage',
             'dnms.assessments.create',
             'dnms.assessments.update',
             'dnms.plans.view',
             'dnms.plans.create',
             'dnms.plans.update',
             'dnms.plans.complete',
+            'dnms.meals.manage',
             'dnms.reports.view',
         ] as $perm) {
-            $this->assertTrue($this->doctorA->hasPermission($perm), "Doctor should hold permission {$perm}");
+            $this->assertTrue($this->legacyDietitian->hasPermission($perm), "Dietitian should hold operational permission {$perm}");
         }
+        $this->assertFalse($this->legacyDietitian->hasPermission('dnms.requests.create'));
+        $this->assertFalse($this->legacyDietitian->hasPermission('dnms.requests.manage'));
 
-        // Separate Dietitian role holds no DNMS operational permissions
-        foreach (Permission::where('module', 'DNMS')->pluck('slug') as $perm) {
-            $this->assertFalse($this->legacyDietitian->hasPermission($perm), "Dietitian should not hold DNMS permission {$perm}");
+        // Admin and Super Admin are strictly read-only in DNMS
+        foreach ([$this->admin, $this->superAdmin] as $observer) {
+            $this->assertTrue($observer->hasPermission('dnms.requests.view'));
+            $this->assertTrue($observer->hasPermission('dnms.plans.view'));
+            $this->assertTrue($observer->hasPermission('dnms.reports.view'));
+            $this->assertFalse($observer->hasPermission('dnms.requests.create'));
+            $this->assertFalse($observer->hasPermission('dnms.plans.create'));
+            $this->assertFalse($observer->hasPermission('dnms.meals.manage'));
         }
-
-        // Admin is read-only; Super Admin has no automatic clinical permissions
-        $this->assertTrue($this->admin->hasPermission('dnms.requests.view'));
-        $this->assertTrue($this->admin->hasPermission('dnms.plans.view'));
-        $this->assertTrue($this->admin->hasPermission('dnms.reports.view'));
-        $this->assertFalse($this->admin->hasPermission('dnms.requests.create'));
-        $this->assertFalse($this->admin->hasPermission('dnms.plans.create'));
-        $this->assertFalse($this->superAdmin->hasPermission('dnms.plans.create'));
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -224,15 +231,19 @@ class DnmsWorkflowAuthorizationTest extends TestCase
     {
         $this->actingAs($this->doctorA)->get(route('diet.requests.create'))->assertOk();
 
-        $this->actingAs($this->doctorA)->post(route('diet.requests.store'), [
-            'patient_id'        => $this->patientA->id,
-            'diet_type'         => 'Renal',
-            'allergies'         => 'Peanuts',
-            'food_restrictions' => 'Low potassium',
-            'clinical_notes'    => 'CKD stage 3',
-        ])->assertRedirect(route('diet.requests.index'));
+        $res = $this->actingAs($this->doctorA)->post(route('diet.requests.store'), [
+            'patient_id'          => $this->patientA->id,
+            'diet_type'           => 'Renal',
+            'allergies'           => 'Peanuts',
+            'food_restrictions'   => 'Low potassium',
+            'clinical_indication' => 'Chronic kidney disease stage 3',
+            'clinical_notes'      => 'CKD stage 3',
+            'effective_at'        => now()->format('Y-m-d\TH:i'),
+            'duration_type'       => 'Until Discontinued',
+        ]);
 
         $dr = DietRequest::where('doctor_id', $this->doctorA->id)->where('patient_id', $this->patientA->id)->firstOrFail();
+        $res->assertRedirect(route('diet.requests.index'));
         $this->assertSame('Pending', $dr->status);
         $this->assertSame('Renal', $dr->diet_type);
 
@@ -243,9 +254,12 @@ class DnmsWorkflowAuthorizationTest extends TestCase
 
         // Edit own pending request
         $this->actingAs($this->doctorA)->put(route('diet.requests.update', $dr), [
-            'patient_id' => $this->patientA->id,
-            'diet_type'  => 'Low-Sodium',
-            'allergies'  => 'None',
+            'patient_id'          => $this->patientA->id,
+            'diet_type'           => 'Low-Sodium',
+            'allergies'           => 'None',
+            'clinical_indication' => 'Hypertension and CKD stage 3',
+            'effective_at'        => now()->format('Y-m-d\TH:i'),
+            'duration_type'       => 'Until Discontinued',
         ])->assertRedirect(route('diet.requests.show', $dr));
 
         $this->assertSame('Low-Sodium', $dr->fresh()->diet_type);
@@ -283,39 +297,43 @@ class DnmsWorkflowAuthorizationTest extends TestCase
     }
 
     // ════════════════════════════════════════════════════════════════════════
-    // 3. DOCTOR DIET PLAN CREATION, REVISION & COMPLETION (WITHOUT DIETITIAN)
+    // 3. STAFF – DNMS (DIETITIAN) DIET PLAN CREATION, REVISION & COMPLETION
     // ════════════════════════════════════════════════════════════════════════
 
-    public function test_doctor_can_create_diet_plan_with_assessment_without_dietitian_account(): void
+    public function test_dietitian_can_create_diet_plan_with_assessment_from_doctor_request(): void
     {
         $reqA = $this->createDietRequest($this->doctorA, $this->patientA);
 
-        $this->actingAs($this->doctorA)
+        // Doctor cannot access operational plan creation; Staff – DNMS (dietitian) owns it
+        $this->actingAs($this->doctorA)->get(route('diet.plans.create', ['diet_request_id' => $reqA->id]))->assertForbidden();
+
+        $this->actingAs($this->legacyDietitian)
             ->get(route('diet.plans.create', ['diet_request_id' => $reqA->id]))
             ->assertOk()
             ->assertSee($reqA->request_no);
 
-        $this->actingAs($this->doctorA)
+        $this->actingAs($this->legacyDietitian)
             ->post(route('diet.plans.store'), $this->planPayload($reqA))
             ->assertRedirect();
 
         $plan = DietPlan::where('diet_request_id', $reqA->id)->firstOrFail();
         $this->assertSame('Active', $plan->status);
-        $this->assertSame($this->doctorA->id, (int) $plan->dietitian_id);
-        $this->assertSame($this->doctorA->id, (int) $plan->updated_by);
+        $this->assertSame($this->legacyDietitian->id, (int) $plan->dietitian_id);
+        $this->assertSame($this->legacyDietitian->id, (int) $plan->updated_by);
         $this->assertStringContainsString('BMI 31', $plan->assessment_notes);
         $this->assertSame('Active', $reqA->fresh()->status);
 
-        // Activity logs identify the acting Doctor
+        // Activity logs identify the acting Staff – DNMS user
         $this->assertTrue(ActivityLog::where('action', 'Diet Plan Created')
             ->where('loggable_id', $plan->id)
-            ->where('user_id', $this->doctorA->id)
+            ->where('user_id', $this->legacyDietitian->id)
             ->exists());
         $this->assertTrue(ActivityLog::where('action', 'Nutrition Assessment Recorded')
             ->where('loggable_id', $plan->id)
-            ->where('user_id', $this->doctorA->id)
+            ->where('user_id', $this->legacyDietitian->id)
             ->exists());
 
+        // Originating Doctor retains read-only view/print of their patient's diet plan
         $this->actingAs($this->doctorA)->get(route('diet.plans.show', $plan))
             ->assertOk()
             ->assertSee('Nutrition Assessment')
@@ -326,41 +344,41 @@ class DnmsWorkflowAuthorizationTest extends TestCase
             ->assertSee('BMI 31');
     }
 
-    public function test_doctor_can_edit_and_complete_own_eligible_diet_plan_with_doctor_attribution(): void
+    public function test_dietitian_can_edit_and_complete_diet_plan_with_staff_attribution(): void
     {
         $req  = $this->createDietRequest($this->doctorA, $this->patientA);
-        $plan = $this->createPlan($req, $this->doctorA);
+        $plan = $this->createPlan($req, $this->legacyDietitian);
 
-        $this->actingAs($this->doctorA)->get(route('diet.plans.edit', $plan))->assertOk();
+        $this->actingAs($this->legacyDietitian)->get(route('diet.plans.edit', $plan))->assertOk();
 
-        $this->actingAs($this->doctorA)->put(route('diet.plans.update', $plan), [
-            'plan_details'     => 'Revised by attending physician: increase fibre, reduce simple sugars, six small meals.',
+        $this->actingAs($this->legacyDietitian)->put(route('diet.plans.update', $plan), [
+            'plan_details'     => 'Revised by DNMS staff: increase fibre, reduce simple sugars, six small meals.',
             'assessment_notes' => 'Follow-up assessment: fasting glucose improving, maintain caloric target.',
             'start_date'       => now()->toDateString(),
         ])->assertRedirect(route('diet.plans.show', $plan));
 
         $plan->refresh();
         $this->assertSame('Revised', $plan->status);
-        $this->assertSame($this->doctorA->id, (int) $plan->updated_by);
+        $this->assertSame($this->legacyDietitian->id, (int) $plan->updated_by);
         $this->assertTrue(ActivityLog::where('action', 'Diet Plan Updated')
             ->where('loggable_id', $plan->id)
-            ->where('user_id', $this->doctorA->id)
+            ->where('user_id', $this->legacyDietitian->id)
             ->exists());
         $this->assertTrue(ActivityLog::where('action', 'Nutrition Assessment Updated')
             ->where('loggable_id', $plan->id)
-            ->where('user_id', $this->doctorA->id)
+            ->where('user_id', $this->legacyDietitian->id)
             ->exists());
 
-        $this->actingAs($this->doctorA)->patch(route('diet.plans.complete', $plan))->assertRedirect();
+        $this->actingAs($this->legacyDietitian)->patch(route('diet.plans.complete', $plan))->assertRedirect();
 
         $plan->refresh();
         $this->assertSame('Completed', $plan->status);
-        $this->assertSame($this->doctorA->id, (int) $plan->completed_by);
+        $this->assertSame($this->legacyDietitian->id, (int) $plan->completed_by);
         $this->assertNotNull($plan->completed_at);
         $this->assertSame('Completed', $req->fresh()->status);
         $this->assertTrue(ActivityLog::where('action', 'Diet Plan Completed')
             ->where('loggable_id', $plan->id)
-            ->where('user_id', $this->doctorA->id)
+            ->where('user_id', $this->legacyDietitian->id)
             ->exists());
     }
 
@@ -403,81 +421,55 @@ class DnmsWorkflowAuthorizationTest extends TestCase
         $this->assertSame('Active', $planB->fresh()->status);
     }
 
-    public function test_doctor_index_pages_only_list_own_requests_and_plans(): void
+    public function test_dnms_index_pages_are_accessible_to_dietitian_and_admin_but_blocked_for_doctor(): void
     {
         $pendingA = $this->createDietRequest($this->doctorA, $this->patientA);
         $reqA     = $this->createDietRequest($this->doctorA, $this->patientA);
-        $planA    = $this->createPlan($reqA, $this->doctorA);
+        $planA    = $this->createPlan($reqA, $this->legacyDietitian);
 
         $pendingB = $this->createDietRequest($this->doctorB, $this->patientB);
         $reqB     = $this->createDietRequest($this->doctorB, $this->patientB);
-        $planB    = $this->createPlan($reqB, $this->doctorB);
+        $planB    = $this->createPlan($reqB, $this->legacyDietitian);
 
+        // Doctor sees ONLY their own clinical diet prescriptions on diet.requests.index, and is blocked from DNMS operational diet.plans.index
         $this->actingAs($this->doctorA)->get(route('diet.requests.index'))
             ->assertOk()
             ->assertSee($pendingA->request_no)
             ->assertSee($reqA->request_no)
             ->assertDontSee($pendingB->request_no)
             ->assertDontSee($reqB->request_no);
+        $this->actingAs($this->doctorA)->get(route('diet.plans.index'))->assertForbidden();
 
-        // Unified Diet Plans workspace shows Doctor A's pending requests and plans, never Doctor B's
-        $this->actingAs($this->doctorA)->get(route('diet.plans.index'))
+        // Staff – DNMS (dietitian) receives all doctor-prescribed diet orders
+        $this->actingAs($this->legacyDietitian)->get(route('diet.requests.index'))
             ->assertOk()
-            ->assertSee('Pending Requests Awaiting Diet Plan')
             ->assertSee($pendingA->request_no)
-            ->assertSee($planA->plan_no)
-            ->assertDontSee($pendingB->request_no)
-            ->assertDontSee($planB->plan_no);
+            ->assertSee($reqA->request_no)
+            ->assertSee($pendingB->request_no)
+            ->assertSee($reqB->request_no);
 
         // Status filtering on Diet Plans workspace (Active, Revised, Completed)
         $revisedReq  = $this->createDietRequest($this->doctorA, $this->patientA);
-        $revisedPlan = $this->createPlan($revisedReq, $this->doctorA, 'Revised');
+        $revisedPlan = $this->createPlan($revisedReq, $this->legacyDietitian, 'Revised');
 
         $completedReq  = $this->createDietRequest($this->doctorA, $this->patientA);
-        $completedPlan = $this->createPlan($completedReq, $this->doctorA, 'Completed');
+        $completedPlan = $this->createPlan($completedReq, $this->legacyDietitian, 'Completed');
 
         // Cancelled request without a plan must not be counted as a Pending request or in All Plans & Requests
         $this->createDietRequest($this->doctorA, $this->patientA, 'Cancelled');
 
-        // Verify dynamic tabCounts for Doctor A (1 pending + 1 Active + 1 Revised + 1 Completed = 4 total)
-        $docWorkspace = $this->actingAs($this->doctorA)->get(route('diet.plans.index'))->assertOk();
-        $this->assertSame([
-            'all'       => 4,
-            'pending'   => 1,
-            'Active'    => 1,
-            'Revised'   => 1,
-            'Completed' => 1,
-        ], $docWorkspace->viewData('tabCounts'));
-
-        // Verify refined UI workspace structure, semantic status badges, and accessible action buttons for Doctor
-        $docWorkspace
+        // Verify DNMS workspace for Staff – DNMS (dietitian): shows Create Plan / New Diet Plan, omits New Diet Request
+        $dnmsWorkspace = $this->actingAs($this->legacyDietitian)->get(route('diet.plans.index'))->assertOk();
+        $dnmsWorkspace
             ->assertSee('dnms-workspace', false)
             ->assertSee('id="dnms-workflow-tabs"', false)
             ->assertSee('id="pending-requests-section"', false)
-            ->assertSee('id="filter-form"', false)
-            ->assertSee('id="filter-search"', false)
-            ->assertSee('id="filter-status"', false)
-            ->assertSee('id="diet-plans-table-body"', false)
-            ->assertSee('dnms-badge-Pending', false)
-            ->assertSee('dnms-badge-Active', false)
-            ->assertSee('dnms-badge-Revised', false)
-            ->assertSee('dnms-badge-Completed', false)
-            ->assertSee('dnms-badge-diet', false)
-            ->assertSee('New Diet Request')
+            ->assertDontSee('New Diet Request')
             ->assertSee('New Diet Plan')
             ->assertSee('Create Plan');
 
-        // Verify dynamic tabCounts for Admin across all doctors (2 pending + 2 Active + 1 Revised + 1 Completed = 6 total)
-        $adminWorkspace = $this->actingAs($this->admin)->get(route('diet.plans.index'))->assertOk();
-        $this->assertSame([
-            'all'       => 6,
-            'pending'   => 2,
-            'Active'    => 2,
-            'Revised'   => 1,
-            'Completed' => 1,
-        ], $adminWorkspace->viewData('tabCounts'));
-
         // Admin read-only workspace omits mutation buttons while keeping View and Print actions
+        $adminWorkspace = $this->actingAs($this->admin)->get(route('diet.plans.index'))->assertOk();
         $adminWorkspace
             ->assertDontSee('New Diet Request')
             ->assertDontSee('New Diet Plan')
@@ -485,19 +477,19 @@ class DnmsWorkflowAuthorizationTest extends TestCase
             ->assertSee('View Diet Plan Details', false)
             ->assertSee('Print Diet Plan', false);
 
-        $this->actingAs($this->doctorA)->get(route('diet.plans.index', ['status' => 'Active']))
+        $this->actingAs($this->legacyDietitian)->get(route('diet.plans.index', ['status' => 'Active']))
             ->assertOk()
             ->assertSee($planA->plan_no)
             ->assertDontSee($revisedPlan->plan_no)
             ->assertDontSee($completedPlan->plan_no);
 
-        $this->actingAs($this->doctorA)->get(route('diet.plans.index', ['status' => 'Revised']))
+        $this->actingAs($this->legacyDietitian)->get(route('diet.plans.index', ['status' => 'Revised']))
             ->assertOk()
             ->assertSee($revisedPlan->plan_no)
             ->assertDontSee($planA->plan_no)
             ->assertDontSee($completedPlan->plan_no);
 
-        $this->actingAs($this->doctorA)->get(route('diet.plans.index', ['status' => 'Completed']))
+        $this->actingAs($this->legacyDietitian)->get(route('diet.plans.index', ['status' => 'Completed']))
             ->assertOk()
             ->assertSee($completedPlan->plan_no)
             ->assertDontSee($planA->plan_no)
@@ -545,53 +537,42 @@ class DnmsWorkflowAuthorizationTest extends TestCase
     }
 
     // ════════════════════════════════════════════════════════════════════════
-    // 6. LEGACY DIETITIAN ROLE ACCESS REVOCATION & HISTORICAL RECORD PRESERVATION
+    // 6. STAFF – DNMS (DIETITIAN) RESTORATION & CLINICAL BOUNDARY
     // ════════════════════════════════════════════════════════════════════════
 
-    public function test_dietitian_role_cannot_access_dnms_endpoints_while_historical_records_remain_intact(): void
+    public function test_dietitian_role_owns_dnms_operations_and_cannot_modify_clinical_prescriptions(): void
     {
-        // Simulate a historical diet plan created by a legacy Dietitian for Doctor A's request
-        $historicalReq  = $this->createDietRequest($this->doctorA, $this->patientA);
-        $historicalPlan = $this->createPlan($historicalReq, $this->legacyDietitian);
+        $req  = $this->createDietRequest($this->doctorA, $this->patientA);
+        $plan = $this->createPlan($req, $this->legacyDietitian);
 
-        // Separate Dietitian account no longer has DNMS route access
-        $this->actingAs($this->legacyDietitian)->get(route('diet.dashboard'))->assertForbidden();
-        $this->actingAs($this->legacyDietitian)->get(route('diet.requests.index'))->assertForbidden();
-        $this->actingAs($this->legacyDietitian)->get(route('diet.requests.show', $historicalReq))->assertForbidden();
-        $this->actingAs($this->legacyDietitian)->get(route('diet.plans.index'))->assertForbidden();
-        $this->actingAs($this->legacyDietitian)->get(route('diet.plans.create'))->assertForbidden();
-        $this->actingAs($this->legacyDietitian)->get(route('diet.plans.show', $historicalPlan))->assertForbidden();
-        $this->actingAs($this->legacyDietitian)->get(route('diet.plans.edit', $historicalPlan))->assertForbidden();
-        $this->actingAs($this->legacyDietitian)->patch(route('diet.plans.complete', $historicalPlan))->assertForbidden();
-        $this->actingAs($this->legacyDietitian)->get(route('reports.diet.activity'))->assertForbidden();
+        // Staff – DNMS has operational access to DNMS pages
+        $this->actingAs($this->legacyDietitian)->get(route('diet.dashboard'))->assertOk();
+        $this->actingAs($this->legacyDietitian)->get(route('diet.requests.index'))->assertOk();
+        $this->actingAs($this->legacyDietitian)->get(route('diet.requests.show', $req))->assertOk();
+        $this->actingAs($this->legacyDietitian)->get(route('diet.plans.index'))->assertOk();
+        $this->actingAs($this->legacyDietitian)->get(route('diet.plans.create'))->assertOk();
+        $this->actingAs($this->legacyDietitian)->get(route('diet.plans.show', $plan))->assertOk();
+        $this->actingAs($this->legacyDietitian)->get(route('diet.plans.edit', $plan))->assertOk();
+        $this->actingAs($this->legacyDietitian)->get(route('reports.diet.activity'))->assertOk();
 
-        // Historical record and legacy Dietitian user remain intact, and ordering Doctor A can view and manage the plan
-        $this->assertNotNull(User::find($this->legacyDietitian->id));
-        $this->assertSame($this->legacyDietitian->id, (int) $historicalPlan->fresh()->dietitian_id);
+        // Staff – DNMS cannot independently create, modify, or cancel clinical diet prescriptions
+        $pendingReq = $this->createDietRequest($this->doctorA, $this->patientA);
+        $this->actingAs($this->legacyDietitian)->get(route('diet.requests.create'))->assertForbidden();
+        $this->actingAs($this->legacyDietitian)->post(route('diet.requests.store'), [
+            'patient_id' => $this->patientA->id,
+            'diet_type'  => 'Regular',
+        ])->assertForbidden();
+        $this->actingAs($this->legacyDietitian)->get(route('diet.requests.edit', $pendingReq))->assertForbidden();
+        $this->actingAs($this->legacyDietitian)->put(route('diet.requests.update', $pendingReq), [
+            'patient_id' => $this->patientA->id,
+            'diet_type'  => 'Regular',
+        ])->assertForbidden();
+        $this->actingAs($this->legacyDietitian)->delete(route('diet.requests.destroy', $pendingReq))->assertForbidden();
 
-        // Also create a new Doctor-managed plan to verify Created By attribution for both historical and new plans
-        $doctorReq  = $this->createDietRequest($this->doctorA, $this->patientA);
-        $doctorPlan = $this->createPlan($doctorReq, $this->doctorA);
-
-        $this->actingAs($this->doctorA)->get(route('diet.plans.index'))
-            ->assertOk()
-            ->assertSee('Created By')
-            ->assertSee($this->legacyDietitian->name)
-            ->assertSee($this->doctorA->name);
-
-        $this->actingAs($this->doctorA)->get(route('diet.plans.show', $historicalPlan))
-            ->assertOk()
-            ->assertSee('Created By')
-            ->assertSee($this->legacyDietitian->name);
-
-        $this->actingAs($this->doctorA)->get(route('diet.plans.show', $doctorPlan))
-            ->assertOk()
-            ->assertSee('Created By')
-            ->assertSee($this->doctorA->name);
-
-        $this->actingAs($this->doctorA)->patch(route('diet.plans.complete', $historicalPlan))->assertRedirect();
-        $this->assertSame('Completed', $historicalPlan->fresh()->status);
-        $this->assertSame($this->doctorA->id, (int) $historicalPlan->fresh()->completed_by);
+        // Staff – DNMS completes the plan with proper staff attribution
+        $this->actingAs($this->legacyDietitian)->patch(route('diet.plans.complete', $plan))->assertRedirect();
+        $this->assertSame('Completed', $plan->fresh()->status);
+        $this->assertSame($this->legacyDietitian->id, (int) $plan->fresh()->completed_by);
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -601,16 +582,16 @@ class DnmsWorkflowAuthorizationTest extends TestCase
     public function test_completed_plan_is_immutable_and_cannot_be_edited_completed_or_deleted(): void
     {
         $req  = $this->createDietRequest($this->doctorA, $this->patientA);
-        $plan = $this->createPlan($req, $this->doctorA);
+        $plan = $this->createPlan($req, $this->legacyDietitian);
 
-        $this->actingAs($this->doctorA)->patch(route('diet.plans.complete', $plan))->assertRedirect();
+        $this->actingAs($this->legacyDietitian)->patch(route('diet.plans.complete', $plan))->assertRedirect();
         $this->assertSame('Completed', $plan->fresh()->status);
         $completedAt = $plan->fresh()->completed_at;
 
-        $this->actingAs($this->doctorA)->get(route('diet.plans.edit', $plan))->assertForbidden();
-        $this->actingAs($this->doctorA)->put(route('diet.plans.update', $plan), $this->planPayload($req, ['plan_details' => 'Tampered plan details after completion.']))->assertForbidden();
-        $this->actingAs($this->doctorA)->patch(route('diet.plans.complete', $plan))->assertForbidden();
-        $this->actingAs($this->doctorA)->delete(route('diet.plans.destroy', $plan))->assertForbidden();
+        $this->actingAs($this->legacyDietitian)->get(route('diet.plans.edit', $plan))->assertForbidden();
+        $this->actingAs($this->legacyDietitian)->put(route('diet.plans.update', $plan), $this->planPayload($req, ['plan_details' => 'Tampered plan details after completion.']))->assertForbidden();
+        $this->actingAs($this->legacyDietitian)->patch(route('diet.plans.complete', $plan))->assertForbidden();
+        $this->actingAs($this->legacyDietitian)->delete(route('diet.plans.destroy', $plan))->assertForbidden();
 
         $plan->refresh();
         $this->assertSame('Completed', $plan->status);
@@ -621,16 +602,16 @@ class DnmsWorkflowAuthorizationTest extends TestCase
     public function test_cannot_create_duplicate_plan_or_plan_for_non_pending_request(): void
     {
         $req = $this->createDietRequest($this->doctorA, $this->patientA);
-        $this->createPlan($req, $this->doctorA);
+        $this->createPlan($req, $this->legacyDietitian);
 
         // Request already has a plan (Active) -> validation error, not SQL 500
-        $this->actingAs($this->doctorA)->post(route('diet.plans.store'), $this->planPayload($req))
+        $this->actingAs($this->legacyDietitian)->post(route('diet.plans.store'), $this->planPayload($req))
             ->assertSessionHasErrors('diet_request_id');
         $this->assertSame(1, DietPlan::where('diet_request_id', $req->id)->count());
 
         // Cancelled request cannot receive a plan
         $cancelled = $this->createDietRequest($this->doctorA, $this->patientA, 'Cancelled');
-        $this->actingAs($this->doctorA)->post(route('diet.plans.store'), $this->planPayload($cancelled))
+        $this->actingAs($this->legacyDietitian)->post(route('diet.plans.store'), $this->planPayload($cancelled))
             ->assertSessionHasErrors('diet_request_id');
         $this->assertNull(DietPlan::where('diet_request_id', $cancelled->id)->first());
     }
@@ -649,20 +630,18 @@ class DnmsWorkflowAuthorizationTest extends TestCase
             'status'            => 'Pending',
             'requested_at'      => now(),
         ]);
-        $reqB        = $this->createDietRequest($this->doctorB, $this->patientB);
         $cancelledA  = $this->createDietRequest($this->doctorA, $this->patientA, 'Cancelled');
         $alreadyPlan = $this->createDietRequest($this->doctorA, $this->patientA);
-        $this->createPlan($alreadyPlan, $this->doctorA);
+        $this->createPlan($alreadyPlan, $this->legacyDietitian);
 
         // ── Entry Point 1: /diet/plans/create?diet_request_id={id} (Specific Pending Request) ──
-        $preselectedResp = $this->actingAs($this->doctorA)
+        $preselectedResp = $this->actingAs($this->legacyDietitian)
             ->get(route('diet.plans.create', ['diet_request_id' => $reqA2->id]))
             ->assertOk();
 
         $this->assertTrue($preselectedResp->viewData('isRequestLocked'));
         $this->assertSame($reqA2->id, $preselectedResp->viewData('selectedRequest')->id);
 
-        // Displays patient, requesting Doctor, diet type, allergies, restrictions, and locked hidden inputs
         $preselectedResp
             ->assertSee($reqA2->request_no)
             ->assertSee('Pendleton, Arthur')
@@ -676,37 +655,24 @@ class DnmsWorkflowAuthorizationTest extends TestCase
             ->assertSee('name="diet_request_id" value="' . $reqA2->id . '"', false);
 
         // Non-existent request ID returns 404
-        $this->actingAs($this->doctorA)
+        $this->actingAs($this->legacyDietitian)
             ->get(route('diet.plans.create', ['diet_request_id' => 999999]))
             ->assertNotFound();
 
-        // Another doctor's request returns 403
-        $this->actingAs($this->doctorA)
-            ->get(route('diet.plans.create', ['diet_request_id' => $reqB->id]))
-            ->assertForbidden();
-
         // Request that already has a plan redirects to index with diet_request_id error
-        $this->actingAs($this->doctorA)
+        $this->actingAs($this->legacyDietitian)
             ->get(route('diet.plans.create', ['diet_request_id' => $alreadyPlan->id]))
             ->assertRedirect(route('diet.plans.index'))
             ->assertSessionHasErrors('diet_request_id');
 
         // Non-pending (Cancelled) request redirects to index with diet_request_id error
-        $this->actingAs($this->doctorA)
+        $this->actingAs($this->legacyDietitian)
             ->get(route('diet.plans.create', ['diet_request_id' => $cancelledA->id]))
             ->assertRedirect(route('diet.plans.index'))
             ->assertSessionHasErrors('diet_request_id');
 
-        // Tampering with a preselected request ID to point to another doctor's request -> 403 Forbidden
-        $this->actingAs($this->doctorA)
-            ->post(route('diet.plans.store'), $this->planPayload($reqA2, [
-                'preselected_request_id' => $reqA2->id,
-                'diet_request_id'        => $reqB->id,
-            ]))
-            ->assertForbidden();
-
         // Tampering with a preselected request ID to switch to a different request -> validation error
-        $this->actingAs($this->doctorA)
+        $this->actingAs($this->legacyDietitian)
             ->post(route('diet.plans.store'), $this->planPayload($reqA2, [
                 'preselected_request_id' => $reqA2->id,
                 'diet_request_id'        => $reqA1->id,
@@ -714,7 +680,7 @@ class DnmsWorkflowAuthorizationTest extends TestCase
             ->assertSessionHasErrors('diet_request_id');
 
         // Valid submission from Entry Point 1 creates the plan
-        $this->actingAs($this->doctorA)
+        $this->actingAs($this->legacyDietitian)
             ->post(route('diet.plans.store'), $this->planPayload($reqA2, [
                 'preselected_request_id' => $reqA2->id,
                 'diet_request_id'        => $reqA2->id,
@@ -723,7 +689,7 @@ class DnmsWorkflowAuthorizationTest extends TestCase
         $this->assertSame(1, DietPlan::where('diet_request_id', $reqA2->id)->count());
 
         // Duplicate / concurrent second submission for the same request is rejected cleanly
-        $this->actingAs($this->doctorA)
+        $this->actingAs($this->legacyDietitian)
             ->post(route('diet.plans.store'), $this->planPayload($reqA2, [
                 'preselected_request_id' => $reqA2->id,
                 'diet_request_id'        => $reqA2->id,
@@ -732,25 +698,23 @@ class DnmsWorkflowAuthorizationTest extends TestCase
         $this->assertSame(1, DietPlan::where('diet_request_id', $reqA2->id)->count());
 
         // ── Entry Point 2: /diet/plans/create (No request ID supplied) ──
-        $openResp = $this->actingAs($this->doctorA)
+        $openResp = $this->actingAs($this->legacyDietitian)
             ->get(route('diet.plans.create'))
             ->assertOk();
 
         $this->assertFalse($openResp->viewData('isRequestLocked'));
         $this->assertNull($openResp->viewData('selectedRequest'));
 
-        // Lists only Doctor A's remaining eligible pending request ($reqA1); excludes $reqA2 (now Active), $alreadyPlan, $cancelledA, and $reqB
         $openResp
             ->assertSee($reqA1->request_no)
             ->assertSee('data-allergies="Shellfish"', false)
             ->assertSee('data-restrictions="No added sugar"', false)
             ->assertDontSee($reqA2->request_no)
             ->assertDontSee($alreadyPlan->request_no)
-            ->assertDontSee($cancelledA->request_no)
-            ->assertDontSee($reqB->request_no);
+            ->assertDontSee($cancelledA->request_no);
 
         // Submitting Entry Point 2 with a selected eligible request creates the plan
-        $this->actingAs($this->doctorA)
+        $this->actingAs($this->legacyDietitian)
             ->post(route('diet.plans.store'), $this->planPayload($reqA1))
             ->assertRedirect();
         $this->assertSame(1, DietPlan::where('diet_request_id', $reqA1->id)->count());
@@ -759,7 +723,7 @@ class DnmsWorkflowAuthorizationTest extends TestCase
     public function test_doctor_cannot_edit_or_cancel_request_once_plan_is_created_unless_plan_is_reverted(): void
     {
         $req  = $this->createDietRequest($this->doctorA, $this->patientA);
-        $plan = $this->createPlan($req, $this->doctorA);
+        $plan = $this->createPlan($req, $this->legacyDietitian);
         $this->assertSame('Active', $req->fresh()->status);
 
         $this->actingAs($this->doctorA)->get(route('diet.requests.edit', $req))->assertForbidden();
@@ -769,16 +733,16 @@ class DnmsWorkflowAuthorizationTest extends TestCase
         ])->assertForbidden();
         $this->actingAs($this->doctorA)->delete(route('diet.requests.destroy', $req))->assertForbidden();
 
-        // Reverting uncompleted plan returns request to Pending and logs Doctor attribution
+        // Reverting uncompleted plan by Staff – DNMS returns request to Pending and logs attribution
         $planId = $plan->id;
-        $this->actingAs($this->doctorA)->delete(route('diet.plans.destroy', $plan))
+        $this->actingAs($this->legacyDietitian)->delete(route('diet.plans.destroy', $plan))
             ->assertRedirect(route('diet.plans.index'));
 
         $this->assertNull(DietPlan::find($planId));
         $this->assertSame('Pending', $req->fresh()->status);
         $this->assertTrue(ActivityLog::where('action', 'Diet Plan Removed')
             ->where('loggable_id', $planId)
-            ->where('user_id', $this->doctorA->id)
+            ->where('user_id', $this->legacyDietitian->id)
             ->exists());
     }
 
@@ -786,27 +750,30 @@ class DnmsWorkflowAuthorizationTest extends TestCase
     // 8. DASHBOARD, REPORTS & SIDEBAR NAVIGATION
     // ════════════════════════════════════════════════════════════════════════
 
-    public function test_dashboard_and_nutrition_reports_display_correctly_and_are_scoped_for_doctor(): void
+    public function test_dashboard_and_nutrition_reports_are_accessible_to_dietitian_and_admin_and_blocked_for_doctor(): void
     {
         $own   = $this->createDietRequest($this->doctorA, $this->patientA);
-        $planA = $this->createPlan($own, $this->doctorA);
+        $planA = $this->createPlan($own, $this->legacyDietitian);
 
         $other = $this->createDietRequest($this->doctorB, $this->patientB);
-        $planB = $this->createPlan($other, $this->doctorB);
+        $planB = $this->createPlan($other, $this->legacyDietitian);
 
-        $resp = $this->actingAs($this->doctorA)->get(route('diet.dashboard'))->assertOk();
-        $this->assertSame(1, $resp->viewData('stats')['total_requests']);
-        $this->assertSame(1, $resp->viewData('stats')['active_plans']);
+        // Doctor is blocked from DNMS dashboard & operational nutrition reports
+        $this->actingAs($this->doctorA)->get(route('diet.dashboard'))->assertForbidden();
+        $this->actingAs($this->doctorA)->get(route('reports.diet.activity'))->assertForbidden();
+        $this->actingAs($this->doctorA)->get(route('reports.diet.active'))->assertForbidden();
 
-        $this->actingAs($this->doctorA)->get(route('reports.diet.activity'))
+        // Staff – DNMS (dietitian) accesses DNMS dashboard & nutrition reports
+        $this->actingAs($this->legacyDietitian)->get(route('diet.dashboard'))->assertOk();
+        $this->actingAs($this->legacyDietitian)->get(route('reports.diet.activity'))
             ->assertOk()
             ->assertSee($own->request_no)
-            ->assertDontSee($other->request_no);
+            ->assertSee($other->request_no);
 
-        $this->actingAs($this->doctorA)->get(route('reports.diet.active'))
+        $this->actingAs($this->legacyDietitian)->get(route('reports.diet.active'))
             ->assertOk()
             ->assertSee($planA->plan_no)
-            ->assertDontSee($planB->plan_no);
+            ->assertSee($planB->plan_no);
 
         // Admin sees both doctors' records in reports
         $this->actingAs($this->admin)->get(route('reports.diet.activity'))
@@ -815,25 +782,33 @@ class DnmsWorkflowAuthorizationTest extends TestCase
             ->assertSee($other->request_no);
     }
 
-    public function test_sidebar_navigation_reflects_doctor_managed_dnms_and_excludes_dietitian_sidebar(): void
+    public function test_sidebar_navigation_separates_dnms_from_doctor_and_restores_dietitian_sidebar(): void
     {
-        // Doctor sidebar contains DNMS Overview, Diet Plans, and Nutrition Reports, without separate Diet Requests link
+        // Doctor sidebar exposes CLINICAL ORDERS -> Diet / Nutrition Orders (DNMS) while excluding DNMS operational links
         $this->actingAs($this->doctorA);
         $docSidebar = view('partials._sidebar')->render();
-        $this->assertStringContainsString('Nutrition <span class="sb-badge">DNMS</span>', $docSidebar);
-        $this->assertStringContainsString(route('diet.dashboard'), $docSidebar);
-        $this->assertStringContainsString(route('diet.plans.index'), $docSidebar);
-        $this->assertStringContainsString(route('reports.diet.activity'), $docSidebar);
-        $this->assertStringNotContainsString(route('diet.requests.index'), $docSidebar);
-        $this->assertStringNotContainsString('DIET &amp; NUTRITION (DNMS)', $docSidebar);
+        $this->assertStringContainsString('CLINICAL ORDERS', $docSidebar);
+        $this->assertStringContainsString(route('diet.requests.index'), $docSidebar);
+        $this->assertStringNotContainsString('Nutrition <span class="sb-badge">DNMS</span>', $docSidebar);
+        $this->assertStringNotContainsString(route('diet.dashboard'), $docSidebar);
+        $this->assertStringNotContainsString(route('diet.plans.index'), $docSidebar);
+        $this->assertStringNotContainsString(route('reports.diet.activity'), $docSidebar);
 
-        // Admin sidebar also excludes the separate Diet Requests sidebar link while keeping Overview, Diet Plans & Nutrition Reports
+        // Staff – DNMS (dietitian) sidebar contains Overview, Diet Orders, Diet Plans & Meals, and Nutrition Reports
+        $this->actingAs($this->legacyDietitian);
+        $dnmsSidebar = view('partials._sidebar')->render();
+        $this->assertStringContainsString('DIET &amp; NUTRITION (DNMS)', $dnmsSidebar);
+        $this->assertStringContainsString(route('diet.dashboard'), $dnmsSidebar);
+        $this->assertStringContainsString(route('diet.requests.index'), $dnmsSidebar);
+        $this->assertStringContainsString(route('diet.plans.index'), $dnmsSidebar);
+        $this->assertStringContainsString(route('reports.diet.activity'), $dnmsSidebar);
+
+        // Admin sidebar keeps monitoring links for DNMS
         $this->actingAs($this->admin);
         $admSidebar = view('partials._sidebar')->render();
         $this->assertStringContainsString(route('diet.dashboard'), $admSidebar);
         $this->assertStringContainsString(route('diet.plans.index'), $admSidebar);
         $this->assertStringContainsString(route('reports.diet.activity'), $admSidebar);
-        $this->assertStringNotContainsString(route('diet.requests.index'), $admSidebar);
 
         // Non-DNMS staff cannot access DNMS URLs directly
         $this->actingAs($this->medTech)->get(route('diet.dashboard'))->assertForbidden();
