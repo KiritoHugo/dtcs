@@ -13,36 +13,38 @@ return new class extends Migration
         }
 
         Schema::table('prescriptions', function (Blueprint $table) {
+            // Note: AFTER clauses intentionally omitted so this migration never depends on
+            // column position or optional prior columns such as `verification_notes`.
             if (! Schema::hasColumn('prescriptions', 'dispensing_hold')) {
-                $table->boolean('dispensing_hold')->default(false)->after('verification_notes');
+                $table->boolean('dispensing_hold')->default(false);
             }
             if (! Schema::hasColumn('prescriptions', 'dispensing_hold_reason')) {
-                $table->text('dispensing_hold_reason')->nullable()->after('dispensing_hold');
+                $table->text('dispensing_hold_reason')->nullable();
             }
             if (! Schema::hasColumn('prescriptions', 'dispensing_hold_by')) {
-                $table->unsignedBigInteger('dispensing_hold_by')->nullable()->after('dispensing_hold_reason');
+                $table->unsignedBigInteger('dispensing_hold_by')->nullable();
                 $table->foreign('dispensing_hold_by', 'fk_rx_dispensing_hold_by')
                     ->references('id')->on('users')->nullOnDelete();
             }
             if (! Schema::hasColumn('prescriptions', 'dispensing_hold_at')) {
-                $table->timestamp('dispensing_hold_at')->nullable()->after('dispensing_hold_by');
+                $table->timestamp('dispensing_hold_at')->nullable();
             }
             if (! Schema::hasColumn('prescriptions', 'clarification_requested')) {
-                $table->boolean('clarification_requested')->default(false)->after('dispensing_hold_at');
+                $table->boolean('clarification_requested')->default(false);
             }
             if (! Schema::hasColumn('prescriptions', 'clarification_reason')) {
-                $table->text('clarification_reason')->nullable()->after('clarification_requested');
+                $table->text('clarification_reason')->nullable();
             }
             if (! Schema::hasColumn('prescriptions', 'clarification_requested_by')) {
-                $table->unsignedBigInteger('clarification_requested_by')->nullable()->after('clarification_reason');
+                $table->unsignedBigInteger('clarification_requested_by')->nullable();
                 $table->foreign('clarification_requested_by', 'fk_rx_clarification_req_by')
                     ->references('id')->on('users')->nullOnDelete();
             }
             if (! Schema::hasColumn('prescriptions', 'clarification_requested_at')) {
-                $table->timestamp('clarification_requested_at')->nullable()->after('clarification_requested_by');
+                $table->timestamp('clarification_requested_at')->nullable();
             }
             if (! Schema::hasColumn('prescriptions', 'clarification_resolved_at')) {
-                $table->timestamp('clarification_resolved_at')->nullable()->after('clarification_requested_at');
+                $table->timestamp('clarification_resolved_at')->nullable();
             }
         });
     }
