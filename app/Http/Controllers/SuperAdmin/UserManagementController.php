@@ -28,8 +28,9 @@ class UserManagementController extends Controller
         'admin'          => 'System Administrator',
         'doctor'         => 'Doctor / Clinician',
         'med-tech'       => 'Medical Technologist (LIS)',
-        'rad-tech'       => 'Radiologic Technologist (RIS)',
-        'radiologist'    => 'Radiologist (RIS)',
+        'radiology'      => 'Radiology (RIS)',
+        'rad-tech'       => 'Radiologic Technologist (RIS Legacy)',
+        'radiologist'    => 'Radiologist (RIS Legacy)',
         'pharmacist'     => 'Pharmacist (PMS)',
         'dietitian'      => 'Dietitian / Nutritionist (DNMS)',
         'or-coordinator' => 'OR Coordinator (SORS)',
@@ -87,7 +88,7 @@ class UserManagementController extends Controller
             'admin'       => User::whereHas('roles', fn($q) => $q->where('slug', 'admin'))->withTrashed()->count(),
             'doctor'      => User::whereHas('roles', fn($q) => $q->where('slug', 'doctor'))->withTrashed()->count(),
             'staff'       => User::whereHas('roles', fn($q) => $q->whereIn('slug', [
-                'med-tech', 'rad-tech', 'radiologist', 'pharmacist', 'dietitian', 'or-coordinator'
+                'med-tech', 'radiology', 'rad-tech', 'radiologist', 'pharmacist', 'dietitian', 'or-coordinator', 'or-staff'
             ]))->withTrashed()->count(),
             'patient'     => User::whereHas('roles', fn($q) => $q->where('slug', 'patient'))->withTrashed()->count(),
             'active'      => User::whereNull('deleted_at')->where('is_active', true)->whereNull('locked_at')->count(),
@@ -155,6 +156,7 @@ class UserManagementController extends Controller
                     'admin'          => 'Hospital Administration',
                     'doctor'         => 'Clinical Medicine',
                     'med-tech'       => 'Laboratory',
+                    'radiology'      => 'Radiology',
                     'rad-tech'       => 'Radiology',
                     'radiologist'    => 'Radiology',
                     'pharmacist'     => 'Pharmacy',

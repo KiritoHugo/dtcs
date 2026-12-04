@@ -165,7 +165,7 @@
                                 'super_admin'    => 'danger',
                                 'admin'          => 'primary',
                                 'doctor'         => 'info',
-                                'med-tech', 'rad-tech', 'radiologist', 'pharmacist', 'dietitian', 'or-coordinator' => 'warning',
+                                'med-tech', 'radiology', 'rad-tech', 'radiologist', 'pharmacist', 'dietitian', 'or-coordinator' => 'warning',
                                 'patient'        => 'success',
                                 default          => 'secondary',
                             };

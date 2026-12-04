@@ -27,9 +27,9 @@ class RadiologyReportController extends Controller
 
         $query = RadiologyReport::with('radiologyRequest.patient', 'radiologyRequest.doctor', 'radiologist');
 
-        if ($user && $user->hasRole('doctor') && ! $user->hasAnyRole(['admin', 'super_admin'])) {
-            // Doctors can only view Approved or Released reports for their own patients
-            $query->whereIn('status', ['Approved', 'Released'])
+        if ($user && $user->hasRole('doctor') && ! $user->hasAnyRole(['admin', 'super_admin', 'radiology'])) {
+            // Only officially Released reports are visible to the requesting Doctor
+            $query->where('status', 'Released')
                   ->whereHas('radiologyRequest', fn($q) => $q->where('doctor_id', $user->id));
         } elseif ($status = $request->input('status')) {
             $query->where('status', $status);
@@ -44,13 +44,13 @@ class RadiologyReportController extends Controller
     {
         $this->authorize('create', RadiologyReport::class);
 
-        // Show requests that are not yet reported
-        $pendingRequests = RadiologyRequest::whereIn('status', ['Completed', 'In Progress', 'Scheduled', 'Pending'])
+        // Only Completed examinations without an existing report are eligible for diagnostic reporting
+        $pendingRequests = RadiologyRequest::where('status', 'Completed')
                            ->whereDoesntHave('report')
                            ->with('patient', 'images')
                            ->get();
 
-        $radiologists = User::whereHas('roles', fn($q) => $q->where('slug', 'radiologist'))
+        $radiologists = User::whereHas('roles', fn($q) => $q->where('slug', 'radiology'))
             ->where('is_active', true)
             ->orderBy('name')
             ->get(['id', 'name']);
@@ -68,12 +68,24 @@ class RadiologyReportController extends Controller
         $user = Auth::user();
 
         $data = $request->validated();
-        if ($user->hasRole('radiologist')) {
+
+        // Explicit server-side business guard: reports may ONLY be created for Completed examinations,
+        // and report creation must NEVER silently mutate radiology_requests.status.
+        $radReq = RadiologyRequest::findOrFail($data['radiology_request_id']);
+        if ($radReq->status !== 'Completed') {
+            return back()
+                ->withInput()
+                ->withErrors([
+                    'radiology_request_id' => "A diagnostic report can only be created after the imaging examination is marked Completed (current status: {$radReq->status}).",
+                ]);
+        }
+
+        if ($user->hasRole('radiology')) {
             $data['radiologist_id'] = $user->id;
         } elseif ($request->filled('radiologist_id')) {
             $data['radiologist_id'] = $request->input('radiologist_id');
         } else {
-            $defaultRad = User::whereHas('roles', fn($q) => $q->where('slug', 'radiologist'))
+            $defaultRad = User::whereHas('roles', fn($q) => $q->where('slug', 'radiology'))
                 ->where('is_active', true)
                 ->first();
             $data['radiologist_id'] = $defaultRad?->id ?? $user->id;
@@ -83,17 +95,11 @@ class RadiologyReportController extends Controller
 
         $report = RadiologyReport::create($data);
 
-        // Ensure radiology request is marked as completed if it wasn't already
-        $radReq = RadiologyRequest::find($request->radiology_request_id);
-        if ($radReq && $radReq->status !== 'Completed') {
-            $radReq->update(['status' => 'Completed', 'completed_at' => now()]);
-        }
-
         ActivityLog::create([
             'user_id'       => Auth::id(),
-            'action'        => 'Radiology Report Prepared',
+            'action'        => 'Radiology Report Created',
             'module'        => 'Radiology',
-            'description'   => "Draft diagnostic radiology report prepared for request [{$radReq?->request_no}] by {$user->name}.",
+            'description'   => "Draft diagnostic radiology report #{$report->id} created for request [{$radReq->request_no}] by {$user->name}.",
             'loggable_type' => RadiologyReport::class,
             'loggable_id'   => $report->id,
             'ip_address'    => request()->ip(),
@@ -108,9 +114,29 @@ class RadiologyReportController extends Controller
     {
         $this->authorize('view', $radiologyReport);
 
-        $radiologyReport->load('radiologyRequest.patient', 'radiologyRequest.doctor', 'radiologyRequest.images', 'radiologist', 'approvedBy', 'releasedBy');
+        $radiologyReport->load(
+            'radiologyRequest.patient',
+            'radiologyRequest.doctor',
+            'radiologyRequest.images',
+            'radiologist',
+            'approvedBy',
+            'releasedBy'
+        );
 
-        return view('radiology.reports.show', compact('radiologyReport'));
+        /** @var User|null $user */
+        $user = Auth::user();
+        $canViewAuditHistory = $user && $user->hasAnyRole(['radiology', 'admin', 'super_admin']);
+
+        $reportHistory = $canViewAuditHistory
+            ? ActivityLog::with('user')
+                ->where('loggable_type', RadiologyReport::class)
+                ->where('loggable_id', $radiologyReport->id)
+                ->orderBy('logged_at')
+                ->orderBy('id')
+                ->get()
+            : collect();
+
+        return view('radiology.reports.show', compact('radiologyReport', 'reportHistory', 'canViewAuditHistory'));
     }
 
     public function edit(RadiologyReport $radiologyReport): View
@@ -145,7 +171,20 @@ class RadiologyReportController extends Controller
     {
         $this->authorize('delete', $radiologyReport);
 
+        $reportId = $radiologyReport->id;
+        $requestNo = $radiologyReport->radiologyRequest?->request_no;
         $radiologyReport->delete();
+
+        ActivityLog::create([
+            'user_id'       => Auth::id(),
+            'action'        => 'Radiology Report Deleted',
+            'module'        => 'Radiology',
+            'description'   => "Draft radiology report #{$reportId} for request [{$requestNo}] was deleted.",
+            'loggable_type' => RadiologyReport::class,
+            'loggable_id'   => $reportId,
+            'ip_address'    => request()->ip(),
+            'logged_at'     => now(),
+        ]);
 
         return redirect()->route('radiology.reports.index')
                          ->with('success', 'Draft report deleted.');
@@ -165,7 +204,7 @@ class RadiologyReportController extends Controller
             'user_id'       => Auth::id(),
             'action'        => 'Radiology Report Approved',
             'module'        => 'Radiology',
-            'description'   => "Radiology report #{$radiologyReport->id} approved and finalized by Radiologist.",
+            'description'   => "Radiology report #{$radiologyReport->id} approved and finalized.",
             'loggable_type' => RadiologyReport::class,
             'loggable_id'   => $radiologyReport->id,
             'ip_address'    => request()->ip(),
@@ -235,7 +274,7 @@ class RadiologyReportController extends Controller
     public function print(RadiologyReport $radiologyReport): View
     {
         $this->authorize('view', $radiologyReport);
-        $radiologyReport->load('radiologyRequest.patient', 'radiologyRequest.doctor', 'radiologist');
+        $radiologyReport->load('radiologyRequest.patient', 'radiologyRequest.doctor', 'radiologyRequest.completedBy', 'radiologist', 'approvedBy', 'releasedBy');
 
         return view('radiology.reports.print', compact('radiologyReport'));
     }

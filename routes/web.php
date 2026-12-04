@@ -402,59 +402,75 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
          });
 
     // ═══════════════════════════════════════════════════════════════════
-    // RIS — Radiology Information System
+    // RIS — Radiology Information System (Consolidated Single Radiology Role)
     // ═══════════════════════════════════════════════════════════════════
     Route::prefix('radiology')
          ->name('radiology.')
          ->group(function () {
 
              Route::get('/dashboard', [DashboardController::class, 'radiology'])
-                  ->middleware('role:super_admin,admin,doctor,rad-tech,radiologist')
+                  ->middleware('role:super_admin,admin,doctor,radiology')
                   ->name('dashboard');
 
              Route::resource('requests', RadiologyRequestController::class)
                   ->parameters(['requests' => 'radiologyRequest'])
-                  ->middleware('role:super_admin,admin,doctor,rad-tech,radiologist');
+                  ->middleware('role:super_admin,admin,doctor,radiology');
 
              Route::patch('requests/{radiologyRequest}/schedule', [RadiologyRequestController::class, 'schedule'])
-                  ->middleware('role:rad-tech')
+                  ->middleware('role:radiology')
                   ->name('requests.schedule');
 
              Route::patch('requests/{radiologyRequest}/start', [RadiologyRequestController::class, 'start'])
-                  ->middleware('role:rad-tech')
+                  ->middleware('role:radiology')
                   ->name('requests.start');
 
              Route::post('requests/{radiologyRequest}/upload', [RadiologyRequestController::class, 'uploadImage'])
-                  ->middleware('role:rad-tech')
+                  ->middleware('role:radiology')
                   ->name('requests.upload');
 
+             Route::get('images', [RadiologyRequestController::class, 'imagesIndex'])
+                  ->middleware('role:super_admin,admin,doctor,radiology')
+                  ->name('images.index');
+
              Route::get('images/{image}/view', [RadiologyRequestController::class, 'viewImage'])
-                  ->middleware('role:super_admin,admin,doctor,rad-tech,radiologist')
+                  ->middleware('role:super_admin,admin,doctor,radiology')
                   ->name('images.view');
 
+             Route::get('images/{image}/download', [RadiologyRequestController::class, 'downloadImage'])
+                  ->middleware('role:super_admin,admin,doctor,radiology')
+                  ->name('images.download');
+
              Route::patch('requests/{radiologyRequest}/complete', [RadiologyRequestController::class, 'complete'])
-                  ->middleware('role:rad-tech')
+                  ->middleware('role:radiology')
                   ->name('requests.complete');
 
              Route::resource('reports', RadiologyReportController::class)
                   ->parameters(['reports' => 'radiologyReport'])
-                  ->middleware('role:super_admin,admin,radiologist,doctor,rad-tech');
+                  ->middleware('role:super_admin,admin,doctor,radiology');
 
              Route::get('reports/{radiologyReport}/print', [RadiologyReportController::class, 'print'])
-                  ->middleware('role:super_admin,admin,radiologist,doctor,rad-tech')
+                  ->middleware('role:super_admin,admin,doctor,radiology')
                   ->name('reports.print');
 
              Route::patch('reports/{radiologyReport}/approve', [RadiologyReportController::class, 'approve'])
-                  ->middleware('role:radiologist')
+                  ->middleware('role:radiology')
                   ->name('reports.approve');
 
              Route::patch('reports/{radiologyReport}/return-for-correction', [RadiologyReportController::class, 'returnForCorrection'])
-                  ->middleware('role:radiologist')
+                  ->middleware('role:radiology')
                   ->name('reports.return');
 
              Route::patch('reports/{radiologyReport}/release', [RadiologyReportController::class, 'release'])
-                  ->middleware('role:radiologist')
+                  ->middleware('role:radiology')
                   ->name('reports.release');
+
+             Route::get('catalog', [RadiologyRequestController::class, 'catalogIndex'])
+                  ->middleware('role:super_admin,admin,radiology')
+                  ->name('catalog.index');
+
+             Route::get('resources', [RadiologyRequestController::class, 'resourcesIndex'])
+                  ->middleware('role:super_admin,admin,radiology')
+                  ->name('resources.index');
          });
 
     // ═══════════════════════════════════════════════════════════════════
@@ -750,6 +766,10 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
                   ->middleware('role:super_admin,admin,pharmacist')
                   ->name('orders.create');
 
+             Route::get('orders/receiver-catalog', [\App\Http\Controllers\Pharmacy\OrderRequestController::class, 'receiverCatalog'])
+                  ->middleware('role:super_admin,admin,pharmacist')
+                  ->name('orders.receiver-catalog');
+
              Route::post('orders', [\App\Http\Controllers\Pharmacy\OrderRequestController::class, 'store'])
                   ->middleware('role:super_admin,admin,pharmacist')
                   ->name('orders.store');
@@ -761,6 +781,18 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
              Route::post('orders/{order}/submit', [\App\Http\Controllers\Pharmacy\OrderRequestController::class, 'submit'])
                   ->middleware('role:super_admin,admin,pharmacist')
                   ->name('orders.submit');
+
+             Route::post('orders/{order}/retry-transmission', [\App\Http\Controllers\Pharmacy\OrderRequestController::class, 'retryTransmission'])
+                  ->middleware('role:super_admin,admin,pharmacist')
+                  ->name('orders.retry-transmission');
+
+             Route::post('orders/{order}/recover-stale-transmission', [\App\Http\Controllers\Pharmacy\OrderRequestController::class, 'recoverStaleTransmission'])
+                  ->middleware('role:super_admin,admin,pharmacist')
+                  ->name('orders.recover-stale');
+
+             Route::post('orders/{order}/sync-status', [\App\Http\Controllers\Pharmacy\OrderRequestController::class, 'syncStatus'])
+                  ->middleware('role:super_admin,admin,pharmacist')
+                  ->name('orders.sync-status');
 
              Route::match(['post', 'patch'], 'orders/{order}/status', [\App\Http\Controllers\Pharmacy\OrderRequestController::class, 'updateStatus'])
                   ->middleware('role:super_admin,admin,pharmacist')
@@ -1053,7 +1085,7 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
              });
 
              // ── Radiology Reports ──
-             Route::prefix('radiology')->name('radiology.')->middleware('role:super_admin,admin,doctor,rad-tech,radiologist')->group(function () {
+             Route::prefix('radiology')->name('radiology.')->middleware('role:super_admin,admin,doctor,radiology')->group(function () {
                  Route::get('/activity',  [\App\Http\Controllers\ReportController::class, 'radiologyActivity'])->name('activity');
                  Route::get('/volume',    [\App\Http\Controllers\ReportController::class, 'radiologyVolume'])->name('volume');
                  Route::get('/completed', [\App\Http\Controllers\ReportController::class, 'radiologyCompleted'])->name('completed');

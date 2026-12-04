@@ -34,10 +34,31 @@
                     <dd class="col-7"><span class="badge bg-{{ $radiologyRequest->statusBadge }}">{{ $radiologyRequest->status }}</span></dd>
                     <dt class="col-5 text-muted">Requested At</dt><dd class="col-7">{{ $radiologyRequest->requested_at?->format('M d, Y H:i') }}</dd>
                     @if($radiologyRequest->scheduled_at)
-                        <dt class="col-5 text-muted">Scheduled At</dt><dd class="col-7">{{ $radiologyRequest->scheduled_at->format('M d, Y H:i') }}</dd>
+                        <dt class="col-5 text-muted">Scheduled At</dt>
+                        <dd class="col-7">
+                            {{ $radiologyRequest->scheduled_at->format('M d, Y H:i') }}
+                            @if($radiologyRequest->scheduledBy)
+                                <br><small class="text-muted">by {{ $radiologyRequest->scheduledBy->name }}</small>
+                            @endif
+                        </dd>
+                    @endif
+                    @if($radiologyRequest->started_at)
+                        <dt class="col-5 text-muted">Started At</dt>
+                        <dd class="col-7">
+                            {{ $radiologyRequest->started_at->format('M d, Y H:i') }}
+                            @if($radiologyRequest->startedBy)
+                                <br><small class="text-muted">by {{ $radiologyRequest->startedBy->name }}</small>
+                            @endif
+                        </dd>
                     @endif
                     @if($radiologyRequest->completed_at)
-                        <dt class="col-5 text-muted">Completed At</dt><dd class="col-7">{{ $radiologyRequest->completed_at->format('M d, Y H:i') }}</dd>
+                        <dt class="col-5 text-muted">Completed At</dt>
+                        <dd class="col-7">
+                            {{ $radiologyRequest->completed_at->format('M d, Y H:i') }}
+                            @if($radiologyRequest->completedBy)
+                                <br><small class="text-muted">by {{ $radiologyRequest->completedBy->name }}</small>
+                            @endif
+                        </dd>
                     @endif
                 </dl>
                 @if($radiologyRequest->clinical_information)
@@ -52,29 +73,30 @@
         <div class="card">
             <div class="card-header"><i class="bi bi-gear me-2"></i>Actions</div>
             <div class="card-body d-flex flex-column gap-2">
-                {{-- Technologist Procedure Lifecycle Actions --}}
-                @if($radiologyRequest->status === 'Pending' && auth()->user()->hasRole('rad-tech'))
-                    <form method="POST" action="{{ route('radiology.requests.schedule', $radiologyRequest) }}">
+                {{-- Radiology Examination Lifecycle Actions (Consolidated Single Radiology Role) --}}
+                @if($radiologyRequest->status === 'Pending' && auth()->user()->can('schedule', $radiologyRequest))
+                    <form method="POST" action="{{ route('radiology.requests.schedule', $radiologyRequest) }}" class="d-flex flex-column gap-2">
                         @csrf @method('PATCH')
-                        <button type="submit" class="btn btn-success w-100"><i class="bi bi-calendar-event me-2"></i>Schedule Procedure</button>
+                        <input type="datetime-local" name="scheduled_at" class="form-control form-control-sm" value="{{ now()->format('Y-m-d\TH:i') }}" aria-label="Schedule Date and Time">
+                        <button type="submit" class="btn btn-success w-100"><i class="bi bi-calendar-event me-2"></i>Schedule Examination</button>
                     </form>
                 @endif
 
-                @if($radiologyRequest->status === 'Scheduled' && auth()->user()->hasRole('rad-tech'))
+                @if($radiologyRequest->status === 'Scheduled' && auth()->user()->can('start', $radiologyRequest))
                     <form method="POST" action="{{ route('radiology.requests.start', $radiologyRequest) }}">
                         @csrf @method('PATCH')
-                        <button type="submit" class="btn btn-primary w-100"><i class="bi bi-play-circle me-2"></i>Start Imaging Procedure</button>
+                        <button type="submit" class="btn btn-primary w-100"><i class="bi bi-play-circle me-2"></i>Start Examination</button>
                     </form>
                 @endif
 
-                @if(in_array($radiologyRequest->status, ['Scheduled', 'In Progress']) && auth()->user()->hasRole('rad-tech'))
-                    <form method="POST" action="{{ route('radiology.requests.complete', $radiologyRequest) }}" onsubmit="return confirm('Complete imaging procedure and send study for radiologist interpretation?');">
+                @if(in_array($radiologyRequest->status, ['Scheduled', 'In Progress']) && auth()->user()->can('complete', $radiologyRequest))
+                    <form method="POST" action="{{ route('radiology.requests.complete', $radiologyRequest) }}" onsubmit="return confirm('Mark this imaging examination as COMPLETED and ready for diagnostic reporting?');">
                         @csrf @method('PATCH')
-                        <button type="submit" class="btn btn-info text-white w-100"><i class="bi bi-check-circle me-2"></i>Complete Procedure & Send to Radiologist</button>
+                        <button type="submit" class="btn btn-info text-white w-100"><i class="bi bi-check-circle me-2"></i>Complete Examination</button>
                     </form>
                 @endif
 
-                {{-- Doctor / Admin Request Management --}}
+                {{-- Doctor Request Management --}}
                 @if($radiologyRequest->status === 'Pending' && auth()->user()->hasRole('doctor'))
                     <a href="{{ route('radiology.requests.edit', $radiologyRequest) }}" class="btn btn-success w-100"><i class="bi bi-pencil me-2"></i>Edit Request</a>
                     <form method="POST" action="{{ route('radiology.requests.destroy', $radiologyRequest) }}" onsubmit="return confirm('Are you sure you want to cancel this request?');">
@@ -83,9 +105,9 @@
                     </form>
                 @endif
 
-                {{-- Radiologist / Staff Diagnostic Reporting Actions --}}
-                @if(in_array($radiologyRequest->status, ['Completed', 'In Progress', 'Scheduled', 'Pending']) && (auth()->user()->hasAnyRole(['admin', 'super_admin', 'radiologist']) || (auth()->user()->hasRole('rad-tech') && auth()->user()->hasPermission('ris.reports.prepare'))) && !$radiologyRequest->report)
-                    <a href="{{ route('radiology.reports.create') }}?radiology_request_id={{ $radiologyRequest->id }}" class="btn btn-primary w-100"><i class="bi bi-journal-medical me-2"></i>Prepare Diagnostic Report</a>
+                {{-- Diagnostic Reporting Actions (Completed examinations only) --}}
+                @if($radiologyRequest->status === 'Completed' && auth()->user()->can('create', \App\Models\RadiologyReport::class) && !$radiologyRequest->report)
+                    <a href="{{ route('radiology.reports.create') }}?radiology_request_id={{ $radiologyRequest->id }}" class="btn btn-primary w-100"><i class="bi bi-journal-medical me-2"></i>Encode Diagnostic Report</a>
                 @endif
 
                 @if($radiologyRequest->report && auth()->user()->can('view', $radiologyRequest->report))
@@ -140,8 +162,9 @@
                                             </div>
                                         @endif
                                     </div>
-                                    <div class="card-footer bg-light p-2 d-flex justify-content-between align-items-center">
-                                        <a href="{{ $viewUrl }}" target="_blank" class="btn btn-xs btn-outline-primary w-100 me-1"><i class="bi bi-eye me-1"></i>View File</a>
+                                    <div class="card-footer bg-light p-2 d-flex justify-content-between align-items-center gap-1">
+                                        <a href="{{ $viewUrl }}" target="_blank" class="btn btn-xs btn-outline-primary flex-fill"><i class="bi bi-eye me-1"></i>View</a>
+                                        <a href="{{ route('radiology.images.download', $img) }}" class="btn btn-xs btn-outline-secondary flex-fill"><i class="bi bi-download me-1"></i>Download</a>
                                     </div>
                                 </div>
                             </div>
@@ -180,8 +203,8 @@
             </div>
         </div>
 
-        {{-- Multi-File Upload Form for Rad-Tech / Admin --}}
-        @if(in_array($radiologyRequest->status, ['Scheduled', 'In Progress']) && auth()->user()->hasRole('rad-tech'))
+        {{-- Multi-File Upload Form for Consolidated Radiology Account --}}
+        @if(in_array($radiologyRequest->status, ['Scheduled', 'In Progress']) && auth()->user()->can('uploadImage', $radiologyRequest))
             <div class="card mb-3 border-primary shadow-sm">
                 <div class="card-header bg-primary text-white font-semibold d-flex justify-content-between align-items-center">
                     <span><i class="bi bi-cloud-arrow-up-fill me-2"></i>Upload Imaging Study & Documents</span>
@@ -303,16 +326,16 @@
                         </script>
 
                         <div class="mb-3">
-                            <label class="form-label small fw-semibold">Technologist Observation Notes (Optional)</label>
+                            <label class="form-label small fw-semibold">Examination / Acquisition Notes (Optional)</label>
                             <textarea name="notes" class="form-control form-control-sm" rows="2" placeholder="Note any study quality details, patient positioning, contrast agents used, etc."></textarea>
                         </div>
 
                         <div class="d-flex flex-wrap gap-2 pt-2 border-top">
                             <button type="submit" name="action" value="upload_only" class="btn btn-sm btn-primary">
-                                <i class="bi bi-upload me-1"></i>Upload Study & Continue Procedure
+                                <i class="bi bi-upload me-1"></i>Upload Files Only
                             </button>
-                            <button type="submit" name="action" value="upload_complete" class="btn btn-sm btn-success" onclick="return confirm('Upload study file(s) and mark procedure as COMPLETED for Radiologist interpretation?');">
-                                <i class="bi bi-check-circle-fill me-1"></i>Upload & Complete Procedure (Send to Radiologist)
+                            <button type="submit" name="action" value="upload_complete" class="btn btn-sm btn-success" onclick="return confirm('Upload study file(s) and mark examination as COMPLETED for diagnostic reporting?');">
+                                <i class="bi bi-check-circle-fill me-1"></i>Upload &amp; Complete Examination
                             </button>
                         </div>
                     </form>
@@ -322,14 +345,14 @@
 
         {{-- Linked Diagnostic Report Summary --}}
         @if($radiologyRequest->report)
-            <div class="card border-success shadow-sm">
+            <div class="card border-success shadow-sm mb-3">
                 <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
                     <span><i class="bi bi-file-earmark-medical-fill me-2"></i>Diagnostic Report Summary</span>
                     <span class="badge bg-white text-success font-semibold">{{ $radiologyRequest->report->status }}</span>
                 </div>
                 <div class="card-body small">
                     <div class="mb-2">
-                        <span class="text-muted">Radiologist:</span> <span class="fw-bold">{{ $radiologyRequest->report->radiologist?->name ?? 'Unassigned' }}</span>
+                        <span class="text-muted">Reporting Clinician:</span> <span class="fw-bold">{{ $radiologyRequest->report->radiologist?->name ?? 'Unassigned' }}</span>
                     </div>
                     <div class="mb-2">
                         <div class="text-muted fw-semibold">Impression:</div>
@@ -341,9 +364,32 @@
                         </a>
                     @else
                         <div class="alert alert-warning py-1 px-2 mt-2 mb-0 text-center small">
-                            <i class="bi bi-hourglass-split me-1"></i>Report is in <strong>{{ $radiologyRequest->report->status }}</strong> status. Full view is available once approved and released.
+                            <i class="bi bi-hourglass-split me-1"></i>Report is in <strong>{{ $radiologyRequest->report->status }}</strong> status. Official view is available to referring doctors once released.
                         </div>
                     @endif
+                </div>
+            </div>
+        @endif
+
+        {{-- Examination Workflow & Audit Timeline --}}
+        @if(isset($requestHistory) && $requestHistory->isNotEmpty())
+            <div class="card shadow-sm">
+                <div class="card-header bg-white py-2 fw-semibold small text-dark">
+                    <i class="bi bi-clock-history text-info me-2"></i>Examination &amp; Report Audit Trail
+                </div>
+                <div class="card-body p-0">
+                    <div class="list-group list-group-flush small">
+                        @foreach($requestHistory as $entry)
+                            <div class="list-group-item py-2 px-3">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="fw-semibold text-dark">{{ $entry->action }}</span>
+                                    <span class="text-muted" style="font-size: 0.75rem;">{{ $entry->logged_at?->format('M d, Y H:i') }}</span>
+                                </div>
+                                <div class="text-muted">{{ $entry->description }}</div>
+                                <div class="text-secondary" style="font-size: 0.74rem;"><i class="bi bi-person me-1"></i>{{ $entry->user?->name ?? 'System' }}</div>
+                            </div>
+                        @endforeach
+                    </div>
                 </div>
             </div>
         @endif

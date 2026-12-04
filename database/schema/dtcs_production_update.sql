@@ -1614,6 +1614,143 @@ UPDATE `lab_tests` SET `specimen_type` = COALESCE(NULLIF(`specimen_type`, ''), '
 UPDATE `lab_tests` SET `specimen_type` = COALESCE(NULLIF(`specimen_type`, ''), 'Serum'), `required_container` = COALESCE(NULLIF(`required_container`, ''), 'Gold-top SST Tube'), `min_specimen_volume` = COALESCE(NULLIF(`min_specimen_volume`, ''), '3 mL'), `collection_instructions` = COALESCE(NULLIF(`collection_instructions`, ''), 'Allow blood to clot 30 minutes before centrifugation.'), `handling_instructions` = COALESCE(NULLIF(`handling_instructions`, ''), NULL), `result_type` = COALESCE(NULLIF(`result_type`, ''), 'Numeric'), `qualitative_options` = COALESCE(`qualitative_options`, NULL), `updated_at` = NOW() WHERE `code` = 'FT4';
 
 -- ────────────────────────────────────────────────────────────────────────────
+-- 4F. PMS Supply Request Outbound Integration Tracking (Phase A Additive)
+-- ────────────────────────────────────────────────────────────────────────────
+CALL `dtcs_add_col_if_missing`('pharmacy_order_requests', 'idempotency_key', 'varchar(128) DEFAULT NULL');
+CALL `dtcs_add_col_if_missing`('pharmacy_order_requests', 'integration_attempts', 'int unsigned NOT NULL DEFAULT 0');
+CALL `dtcs_add_col_if_missing`('pharmacy_order_requests', 'last_integration_attempt_at', 'timestamp NULL DEFAULT NULL');
+CALL `dtcs_add_col_if_missing`('pharmacy_order_requests', 'integration_acknowledged_at', 'timestamp NULL DEFAULT NULL');
+CALL `dtcs_add_col_if_missing`('pharmacy_order_requests', 'last_integration_http_status', 'smallint unsigned DEFAULT NULL');
+CALL `dtcs_add_col_if_missing`('pharmacy_order_requests', 'external_requisition_number', 'varchar(128) DEFAULT NULL');
+CALL `dtcs_add_col_if_missing`('pharmacy_order_requests', 'external_subsystem_status', 'varchar(64) DEFAULT NULL');
+CALL `dtcs_add_col_if_missing`('pharmacy_order_requests', 'external_status_synced_at', 'timestamp NULL DEFAULT NULL');
+CALL `dtcs_add_col_if_missing`('pharmacy_order_requests', 'external_acknowledged_at', 'timestamp NULL DEFAULT NULL');
+
+CALL `dtcs_add_idx_if_missing`('pharmacy_order_requests', 'pharmacy_order_requests_idempotency_key_unique', 'UNIQUE KEY `pharmacy_order_requests_idempotency_key_unique` (`idempotency_key`)');
+CALL `dtcs_add_idx_if_missing`('pharmacy_order_requests', 'pharmacy_order_requests_integration_status_index', 'KEY `pharmacy_order_requests_integration_status_index` (`integration_status`)');
+CALL `dtcs_add_idx_if_missing`('pharmacy_order_requests', 'pharmacy_order_requests_external_requisition_number_index', 'KEY `pharmacy_order_requests_external_requisition_number_index` (`external_requisition_number`)');
+CALL `dtcs_add_idx_if_missing`('pharmacy_order_requests', 'pharmacy_order_requests_external_subsystem_status_index', 'KEY `pharmacy_order_requests_external_subsystem_status_index` (`external_subsystem_status`)');
+
+CREATE TABLE IF NOT EXISTS `pharmacy_supply_catalog_mappings` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `pharmacy_product_id` bigint unsigned NOT NULL,
+  `pms_medicine_code` varchar(64) NOT NULL,
+  `receiver_sku` varchar(128) NOT NULL,
+  `receiver_item_id` varchar(128) DEFAULT NULL,
+  `receiver_product_name` varchar(255) DEFAULT NULL,
+  `receiver_unit` varchar(64) DEFAULT NULL,
+  `mapping_source` varchar(32) NOT NULL DEFAULT 'manual',
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `mapped_by` bigint unsigned DEFAULT NULL,
+  `last_verified_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `pms_supply_catalog_mappings_product_unique` (`pharmacy_product_id`),
+  KEY `pms_supply_catalog_mappings_pms_code_index` (`pms_medicine_code`),
+  KEY `pms_supply_catalog_mappings_receiver_sku_index` (`receiver_sku`),
+  CONSTRAINT `fk_pscm_product_id` FOREIGN KEY (`pharmacy_product_id`) REFERENCES `pharmacy_products` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_pscm_mapped_by` FOREIGN KEY (`mapped_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ────────────────────────────────────────────────────────────────────────────
+-- 4G. RIS Single Radiology Account Consolidation (Strictly Non-Destructive)
+-- ────────────────────────────────────────────────────────────────────────────
+CALL `dtcs_add_col_if_missing`('radiology_requests', 'scheduled_by', 'bigint unsigned DEFAULT NULL');
+CALL `dtcs_add_col_if_missing`('radiology_requests', 'started_at', 'timestamp NULL DEFAULT NULL');
+CALL `dtcs_add_col_if_missing`('radiology_requests', 'started_by', 'bigint unsigned DEFAULT NULL');
+CALL `dtcs_add_col_if_missing`('radiology_requests', 'completed_by', 'bigint unsigned DEFAULT NULL');
+CALL `dtcs_add_col_if_missing`('radiology_reports', 'technique', 'text DEFAULT NULL');
+
+INSERT INTO `roles` (`name`, `slug`, `dashboard_route`, `description`, `created_at`, `updated_at`)
+VALUES ('Radiology', 'radiology', 'radiology.dashboard', 'Complete RIS workflow: imaging requests, scheduling, examination execution, image upload, diagnostic reporting, approval, and release', NOW(), NOW())
+ON DUPLICATE KEY UPDATE
+    `name` = VALUES(`name`),
+    `dashboard_route` = VALUES(`dashboard_route`),
+    `description` = VALUES(`description`),
+    `updated_at` = NOW();
+
+INSERT IGNORE INTO `permissions` (`name`, `slug`, `module`, `created_at`, `updated_at`) VALUES ('View & Download Radiology Images', 'ris.images.view', 'Radiology', NOW(), NOW());
+INSERT IGNORE INTO `permissions` (`name`, `slug`, `module`, `created_at`, `updated_at`) VALUES ('Delete Draft Radiology Reports', 'ris.reports.delete', 'Radiology', NOW(), NOW());
+INSERT IGNORE INTO `permissions` (`name`, `slug`, `module`, `created_at`, `updated_at`) VALUES ('Print Authorized Radiology Reports', 'ris.reports.print', 'Radiology', NOW(), NOW());
+INSERT IGNORE INTO `permissions` (`name`, `slug`, `module`, `created_at`, `updated_at`) VALUES ('View RIS Analytics & Reports', 'ris.analytics.view', 'Radiology', NOW(), NOW());
+INSERT IGNORE INTO `permissions` (`name`, `slug`, `module`, `created_at`, `updated_at`) VALUES ('View Radiology Service Catalog', 'ris.catalog.view', 'Radiology', NOW(), NOW());
+INSERT IGNORE INTO `permissions` (`name`, `slug`, `module`, `created_at`, `updated_at`) VALUES ('View Radiology Resource Monitoring', 'ris.resources.view', 'Radiology', NOW(), NOW());
+
+INSERT IGNORE INTO `permission_role` (`permission_id`, `role_id`)
+SELECT p.`id`, r.`id`
+FROM `permissions` p
+JOIN `roles` r ON r.`slug` = 'radiology'
+WHERE p.`slug` IN (
+    'ris.requests.view', 'ris.procedures.manage', 'ris.images.upload', 'ris.images.view',
+    'ris.reports.prepare', 'ris.reports.review', 'ris.reports.delete', 'ris.reports.approve',
+    'ris.reports.release', 'ris.reports.print', 'ris.analytics.view',
+    'ris.catalog.view', 'ris.resources.view', 'diagnostics.results.view'
+);
+
+INSERT IGNORE INTO `permission_role` (`permission_id`, `role_id`)
+SELECT p.`id`, r.`id`
+FROM `permissions` p
+JOIN `roles` r ON r.`slug` IN ('admin', 'super_admin')
+WHERE p.`slug` IN ('ris.requests.view', 'ris.images.view', 'ris.reports.print', 'ris.analytics.view', 'ris.catalog.view', 'ris.resources.view');
+
+INSERT IGNORE INTO `permission_role` (`permission_id`, `role_id`)
+SELECT p.`id`, r.`id`
+FROM `permissions` p
+JOIN `roles` r ON r.`slug` = 'doctor'
+WHERE p.`slug` IN ('ris.images.view', 'ris.reports.print', 'ris.analytics.view');
+
+-- Reassign existing `radiologist` users (e.g., User ID 5 — Dr. Ana Lim) to consolidated `radiology` role
+INSERT IGNORE INTO `role_user` (`user_id`, `role_id`)
+SELECT ru.`user_id`, r_new.`id`
+FROM `role_user` ru
+JOIN `roles` r_old ON r_old.`id` = ru.`role_id` AND r_old.`slug` = 'radiologist'
+JOIN `roles` r_new ON r_new.`slug` = 'radiology';
+
+DELETE ru FROM `role_user` ru
+JOIN `roles` r_old ON r_old.`id` = ru.`role_id` AND r_old.`slug` = 'radiologist'
+WHERE EXISTS (
+    SELECT 1 FROM (
+        SELECT ru2.`user_id` FROM `role_user` ru2
+        JOIN `roles` r2 ON r2.`id` = ru2.`role_id` AND r2.`slug` = 'radiology'
+    ) AS migrated WHERE migrated.`user_id` = ru.`user_id`
+);
+
+-- Disable former separate `rad-tech`-only accounts (preserves user record, FKs, and audit logs)
+UPDATE `users` u
+JOIN `role_user` ru ON ru.`user_id` = u.`id`
+JOIN `roles` r ON r.`id` = ru.`role_id` AND r.`slug` = 'rad-tech'
+SET u.`is_active` = 0, u.`updated_at` = NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM (
+        SELECT ru2.`user_id` FROM `role_user` ru2
+        JOIN `roles` r2 ON r2.`id` = ru2.`role_id`
+        WHERE r2.`slug` IN ('super_admin', 'admin', 'doctor', 'radiology')
+    ) AS active_roles WHERE active_roles.`user_id` = u.`id`
+);
+
+-- ── 4H. RIS Collision-Safe Request Number Sequence Table (Additive & Idempotent) ──
+CREATE TABLE IF NOT EXISTS `radiology_request_sequences` (
+  `year` smallint unsigned NOT NULL,
+  `last_number` int unsigned NOT NULL DEFAULT '0',
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`year`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `radiology_request_sequences` (`year`, `last_number`, `updated_at`)
+SELECT
+  CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(`request_no`, '-', 2), '-', -1) AS UNSIGNED) AS `yr`,
+  MAX(CAST(SUBSTRING_INDEX(`request_no`, '-', -1) AS UNSIGNED)) AS `max_seq`,
+  NOW()
+FROM `radiology_requests`
+WHERE `request_no` LIKE 'RR-%-%'
+  AND CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(`request_no`, '-', 2), '-', -1) AS UNSIGNED) BETWEEN 2000 AND 2100
+GROUP BY `yr`
+ON DUPLICATE KEY UPDATE
+  `last_number` = GREATEST(`last_number`, VALUES(`last_number`)),
+  `updated_at` = NOW();
+
+-- ────────────────────────────────────────────────────────────────────────────
 -- CLEANUP TEMPORARY CONDITIONAL HELPER PROCEDURES
 -- ────────────────────────────────────────────────────────────────────────────
 DROP PROCEDURE IF EXISTS `dtcs_add_col_if_missing`;

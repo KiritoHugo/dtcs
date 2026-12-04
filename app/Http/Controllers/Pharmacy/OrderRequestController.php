@@ -7,17 +7,22 @@ use App\Models\ActivityLog;
 use App\Models\PharmacyOrderRequest;
 use App\Models\PharmacyOrderRequestItem;
 use App\Models\PharmacyProduct;
+use App\Models\PharmacySupplyCatalogMapping;
 use App\Models\PharmacySupplyReceiving;
 use App\Models\User;
+use App\Services\Pharmacy\Clients\SupplyRequestApiClient;
 use App\Services\Pharmacy\Contracts\MedicationStockProviderInterface;
 use App\Services\Pharmacy\DTOs\MedicationStockData;
 use App\Services\Pharmacy\PharmacyOrderPdfGenerator;
 use App\Services\Pharmacy\SubsystemOrderIntegrationService;
+use App\Services\Pharmacy\SupplyRequestStatusSyncService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -27,8 +32,13 @@ class OrderRequestController extends Controller
     public function __construct(
         protected MedicationStockProviderInterface $stockProvider,
         protected SubsystemOrderIntegrationService $integrationService,
-        protected PharmacyOrderPdfGenerator $pdfGenerator
-    ) {}
+        protected PharmacyOrderPdfGenerator $pdfGenerator,
+        protected ?SupplyRequestStatusSyncService $statusSyncService = null,
+        protected ?SupplyRequestApiClient $apiClient = null
+    ) {
+        $this->statusSyncService ??= app(SupplyRequestStatusSyncService::class);
+        $this->apiClient         ??= app(SupplyRequestApiClient::class);
+    }
 
     /**
      * Phase 8 (F-08): Read-only view access (`pms.orders.view`, `pms.orders.manage`, or `pms.inventory.view`).
@@ -104,7 +114,8 @@ class OrderRequestController extends Controller
             PharmacyOrderRequest::STATUS_SUBMITTED => $user->hasPermission('pms.orders.submit') || $user->hasPermission('pms.orders.manage'),
             PharmacyOrderRequest::STATUS_UNDER_REVIEW,
             PharmacyOrderRequest::STATUS_RECEIVED,
-            PharmacyOrderRequest::STATUS_APPROVED  => $user->hasPermission('pms.orders.approve') || $user->hasPermission('pms.orders.manage'),
+            PharmacyOrderRequest::STATUS_APPROVED,
+            PharmacyOrderRequest::STATUS_ISSUED    => $user->hasPermission('pms.orders.approve') || $user->hasPermission('pms.orders.manage'),
             PharmacyOrderRequest::STATUS_PARTIALLY_FULFILLED,
             PharmacyOrderRequest::STATUS_FULFILLED => $user->hasPermission('pms.orders.fulfill') || $user->hasPermission('pms.orders.manage'),
             PharmacyOrderRequest::STATUS_CANCELLED,
@@ -115,6 +126,19 @@ class OrderRequestController extends Controller
         abort_if(! $hasPerm, 403, "You do not have the required write permission to transition an order to [{$targetStatus}].");
 
         return $user;
+    }
+
+    /**
+     * Return strictly sellable, unexpired stock quantity for Supply Request display and snapshotting.
+     * Excludes expired-only fallback quantities used by POS/Dispensing error reporting.
+     */
+    protected function resolveSellableStock(?MedicationStockData $stock): int
+    {
+        if (! $stock) {
+            return 0;
+        }
+
+        return $stock->isUnexpired() ? max(0, (int) $stock->availableQuantity) : 0;
     }
 
     protected function loadStockCatalog(): \Illuminate\Support\Collection
@@ -129,7 +153,7 @@ class OrderRequestController extends Controller
                 'strength'           => $item->strength ?: '',
                 'dosage_form'        => $item->dosageForm ?: 'Tablet',
                 'unit'               => $item->unit ?: 'unit',
-                'available_quantity' => $item->availableQuantity,
+                'available_quantity' => $this->resolveSellableStock($item),
                 'reorder_level'      => $item->reorderLevel ?: 20,
             ];
         })->values();
@@ -142,6 +166,7 @@ class OrderRequestController extends Controller
         // ── Section 1: Create Supply Request data ──
         $stockCatalog        = $this->loadStockCatalog();
         $canCreateOrder      = $user->hasPermission('pms.orders.create') || $user->hasPermission('pms.orders.manage');
+        $canSubmitOrder      = $user->hasPermission('pms.orders.submit') || $user->hasPermission('pms.orders.manage');
         $canCancelOrder      = $user->hasPermission('pms.orders.cancel') || $user->hasPermission('pms.orders.manage');
         $canDeleteDraftOrder = $canCreateOrder || $canCancelOrder;
 
@@ -157,16 +182,20 @@ class OrderRequestController extends Controller
         }
 
         $trackingStatusMap = [
-            'Draft'          => [PharmacyOrderRequest::STATUS_DRAFT],
-            'Submitted'      => [PharmacyOrderRequest::STATUS_SUBMITTED, PharmacyOrderRequest::STATUS_UNDER_REVIEW],
-            'Order Received' => [PharmacyOrderRequest::STATUS_RECEIVED],
-            'To Receive'     => [PharmacyOrderRequest::STATUS_APPROVED, PharmacyOrderRequest::STATUS_PARTIALLY_FULFILLED],
-            'Fulfilled'      => [PharmacyOrderRequest::STATUS_FULFILLED],
-            'Cancelled'      => [PharmacyOrderRequest::STATUS_CANCELLED, PharmacyOrderRequest::STATUS_REJECTED],
+            'Draft'                  => [PharmacyOrderRequest::STATUS_DRAFT],
+            'Submitted'              => [PharmacyOrderRequest::STATUS_SUBMITTED, PharmacyOrderRequest::STATUS_UNDER_REVIEW],
+            'Subsystem Acknowledged' => [PharmacyOrderRequest::STATUS_RECEIVED],
+            'To Receive'             => [PharmacyOrderRequest::STATUS_ISSUED, PharmacyOrderRequest::STATUS_APPROVED, PharmacyOrderRequest::STATUS_PARTIALLY_FULFILLED],
+            'Fulfilled'              => [PharmacyOrderRequest::STATUS_FULFILLED],
+            'Cancelled'              => [PharmacyOrderRequest::STATUS_CANCELLED, PharmacyOrderRequest::STATUS_REJECTED],
         ];
 
         if ($status = trim((string) $request->input('status', ''))) {
-            $normalizedStatus = strtolower($status) === 'cancel' ? 'Cancelled' : $status;
+            $normalizedStatus = match (strtolower($status)) {
+                'cancel'         => 'Cancelled',
+                'order received' => 'Subsystem Acknowledged',
+                default          => $status,
+            };
             if (isset($trackingStatusMap[$normalizedStatus])) {
                 $query->whereIn('status', $trackingStatusMap[$normalizedStatus]);
             } else {
@@ -188,7 +217,7 @@ class OrderRequestController extends Controller
             'total_orders'     => PharmacyOrderRequest::count(),
             'draft_count'      => PharmacyOrderRequest::whereIn('status', $trackingStatusMap['Draft'])->count(),
             'submitted_count'  => PharmacyOrderRequest::whereIn('status', $trackingStatusMap['Submitted'])->count(),
-            'to_receive_count' => PharmacyOrderRequest::whereIn('status', $trackingStatusMap['To Receive'])->count(),
+            'to_receive_count' => PharmacyOrderRequest::readyForReceiving()->count(),
             'approved_count'   => PharmacyOrderRequest::where('status', PharmacyOrderRequest::STATUS_APPROVED)->count(),
             'fulfilled_count'  => PharmacyOrderRequest::whereIn('status', $trackingStatusMap['Fulfilled'])->count(),
         ];
@@ -196,13 +225,9 @@ class OrderRequestController extends Controller
         $subsystems = PharmacyOrderRequest::DESTINATION_SUBSYSTEMS;
         $statuses   = array_keys($trackingStatusMap);
 
-        // ── Section 3: Receive Deliveries data ──
+        // ── Section 3: Receive Deliveries data (Issued / Partially Fulfilled, plus manual non-API Approved) ──
         $readyRequests = PharmacyOrderRequest::with(['items', 'requestedByUser:id,name'])
-            ->whereIn('status', [
-                PharmacyOrderRequest::STATUS_RECEIVED,
-                PharmacyOrderRequest::STATUS_APPROVED,
-                PharmacyOrderRequest::STATUS_PARTIALLY_FULFILLED,
-            ])
+            ->readyForReceiving()
             ->orderByDesc('approved_at')
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
@@ -257,6 +282,7 @@ class OrderRequestController extends Controller
         return view('pharmacy.orders.index', compact(
             'stockCatalog',
             'canCreateOrder',
+            'canSubmitOrder',
             'canCancelOrder',
             'canDeleteDraftOrder',
             'orders',
@@ -356,14 +382,14 @@ class OrderRequestController extends Controller
 
             $resolvedItems[] = [
                 'pharmacy_product_id' => $catalogProduct?->id ?? $matched?->productId,
-                'medicine_code'       => $medCode ?: ($matched?->code ?: ($catalogProduct?->sku ?: ('SUP-' . str_pad((string) ($idx + 1), 3, '0', STR_PAD_LEFT)))),
+                'medicine_code'       => $medCode !== '' ? $medCode : ($matched?->code ?: ($catalogProduct?->sku ?: null)),
                 'product_name'        => $finalName,
                 'generic_name'        => $matched?->genericName ?: ($catalogProduct?->generic_name ?: null),
                 'brand_name'          => $matched?->brandName ?: ($catalogProduct?->brand_name ?: null),
                 'strength'            => $matched?->strength ?: ($catalogProduct?->strength ?: null),
                 'dosage_form'         => $matched?->dosageForm ?: ($catalogProduct?->dosage_form ?: null),
                 'unit'                => $itemInput['unit'] ?? ($matched?->unit ?: ($catalogProduct?->unit ?: 'unit')),
-                'current_stock'       => $matched ? $matched->availableQuantity : 0,
+                'current_stock'       => $this->resolveSellableStock($matched),
                 'quantity_requested'  => $qtyReq,
                 'quantity_fulfilled'  => 0,
                 'specifications'      => $itemInput['specifications'] ?? null,
@@ -401,6 +427,12 @@ class OrderRequestController extends Controller
                 ]));
             }
 
+            if ($initialStatus === PharmacyOrderRequest::STATUS_SUBMITTED) {
+                $ord->update([
+                    'idempotency_key' => $ord->buildDeterministicIdempotencyKey(),
+                ]);
+            }
+
             ActivityLog::create([
                 'user_id'       => $user->id,
                 'action'        => "Pharmacy Subsystem Order Created ({$initialStatus})",
@@ -416,7 +448,7 @@ class OrderRequestController extends Controller
         });
 
         if ($initialStatus === PharmacyOrderRequest::STATUS_SUBMITTED) {
-            $order = $this->integrationService->transmitOrder($order);
+            $order = $this->integrationService->transmitOrder($order, $user->id);
         }
 
         return redirect()
@@ -442,7 +474,20 @@ class OrderRequestController extends Controller
         $canSubmit = $user->hasPermission('pms.orders.submit') || $user->hasPermission('pms.orders.manage');
         $canCancel = $user->hasPermission('pms.orders.cancel') || $user->hasPermission('pms.orders.manage');
 
-        return view('pharmacy.orders.show', compact('order', 'canSubmit', 'canCancel'));
+        $catalogMappings = collect();
+        if (Schema::hasTable('pharmacy_supply_catalog_mappings')) {
+            $productIds = $order->items->pluck('pharmacy_product_id')->filter()->unique()->values()->all();
+            if (! empty($productIds)) {
+                $catalogMappings = PharmacySupplyCatalogMapping::where('is_active', true)
+                    ->whereIn('pharmacy_product_id', $productIds)
+                    ->get()
+                    ->keyBy('pharmacy_product_id');
+            }
+        }
+
+        $pollingEnabled = $this->apiClient->isPollingEnabled();
+
+        return view('pharmacy.orders.show', compact('order', 'canSubmit', 'canCancel', 'catalogMappings', 'pollingEnabled'));
     }
 
     /**
@@ -572,7 +617,9 @@ class OrderRequestController extends Controller
 
         $order->update([
             'status'                       => PharmacyOrderRequest::STATUS_APPROVED,
-            'integration_status'           => 'Approved by Supplying Department',
+            'integration_status'           => $order->isAcknowledgedBySubsystem()
+                ? $order->integration_status
+                : 'External Approval Recorded',
             'external_subsystem_reference' => trim($validated['external_subsystem_reference']),
             'approved_by_name'             => trim($validated['approved_by_name']),
             'approved_by_user_id'          => $user->id,
@@ -598,6 +645,8 @@ class OrderRequestController extends Controller
 
     /**
      * Submit a Draft order request to its destination subsystem.
+     * Refreshes each line item's `current_stock` snapshot to live sellable, unexpired stock
+     * at the moment of submission; after submission, `current_stock` is preserved immutably.
      */
     public function submit(Request $request, PharmacyOrderRequest $order): RedirectResponse
     {
@@ -609,7 +658,50 @@ class OrderRequestController extends Controller
                 ->with('error', "Order [{$order->order_reference}] is already [{$order->status}].");
         }
 
-        $order = $this->integrationService->transmitOrder($order);
+        $stockCatalog = collect($this->stockProvider->getAllMedicationStock());
+
+        $order = DB::transaction(function () use ($order, $stockCatalog) {
+            /** @var PharmacyOrderRequest $locked */
+            $locked = PharmacyOrderRequest::with('items')
+                ->where('id', $order->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->status !== PharmacyOrderRequest::STATUS_DRAFT) {
+                throw ValidationException::withMessages([
+                    'status' => "Order [{$locked->order_reference}] is already [{$locked->status}] and cannot be re-submitted.",
+                ]);
+            }
+
+            foreach ($locked->items as $item) {
+                /** @var MedicationStockData|null $matched */
+                $matched = null;
+                if (! empty($item->medicine_code)) {
+                    $matched = $stockCatalog->first(fn (MedicationStockData $s) => strcasecmp($s->code, (string) $item->medicine_code) === 0);
+                }
+                if (! $matched && $item->pharmacy_product_id) {
+                    $matched = $stockCatalog->first(fn (MedicationStockData $s) => (int) $s->productId === (int) $item->pharmacy_product_id);
+                }
+                if (! $matched && ! empty($item->product_name)) {
+                    $matched = $stockCatalog->first(fn (MedicationStockData $s) => strcasecmp($s->medicationName, (string) $item->product_name) === 0);
+                }
+
+                $item->update([
+                    'current_stock' => $this->resolveSellableStock($matched),
+                ]);
+            }
+
+            $locked->update([
+                'status'             => PharmacyOrderRequest::STATUS_SUBMITTED,
+                'submitted_at'       => now(),
+                'idempotency_key'    => $locked->idempotency_key ?: $locked->buildDeterministicIdempotencyKey(),
+                'integration_status' => PharmacyOrderRequest::INTEGRATION_PENDING,
+            ]);
+
+            return $locked->fresh('items');
+        });
+
+        $order = $this->integrationService->transmitOrder($order, $user->id);
 
         ActivityLog::create([
             'user_id'       => $user->id,
@@ -624,7 +716,88 @@ class OrderRequestController extends Controller
 
         return redirect()
             ->route('pharmacy.orders.show', $order)
-            ->with('success', "Order [{$order->order_reference}] submitted ({$order->status}).");
+            ->with('success', "Order [{$order->order_reference}] submitted ({$order->status} — {$order->integration_status}).");
+    }
+
+    /**
+     * Manually retry outbound transmission for a Submitted, unacknowledged Supply Request.
+     * Preserves original requested quantities, submission-time stock snapshots, PMS Request ID,
+     * and deterministic idempotency key. Never creates receiving records or modifies inventory.
+     */
+    public function retryTransmission(Request $request, PharmacyOrderRequest $order): RedirectResponse
+    {
+        $user = $this->authorizeSubmit();
+
+        $order = $this->integrationService->retryOrder(
+            $order,
+            $user->id,
+            $request->boolean('confirm_stale_verification'),
+            false
+        );
+
+        return redirect()
+            ->route('pharmacy.orders.show', $order)
+            ->with('success', "Transmission retry executed for [{$order->order_reference}] (Integration Status: {$order->integration_status}).");
+    }
+
+    /**
+     * Explicitly recover a Supply Request stuck in `Sending` past the stale timeout without auto-resending.
+     */
+    public function recoverStaleTransmission(Request $request, PharmacyOrderRequest $order): RedirectResponse
+    {
+        $user = $this->authorizeSubmit();
+
+        $order = $this->integrationService->recoverStaleTransmission($order, $user->id);
+
+        return redirect()
+            ->route('pharmacy.orders.show', $order)
+            ->with('success', "Stale transmission for [{$order->order_reference}] moved to manual verification without resending. Verify on the receiving subsystem before retrying.");
+    }
+
+    /**
+     * Trigger a safe single-request status poll via `GET /requisitions/{requisition_number}`
+     * when `SUPPLY_SUBSYSTEM_API_POLLING_ENABLED=true`. Never modifies PMS inventory.
+     */
+    public function syncStatus(Request $request, PharmacyOrderRequest $order): RedirectResponse
+    {
+        $user   = $this->authorizeSubmit();
+        $result = $this->statusSyncService->pollRequisitionStatus($order, $user->id);
+
+        if (! $result['polled']) {
+            return redirect()
+                ->route('pharmacy.orders.show', $order)
+                ->with('error', $result['message']);
+        }
+
+        return redirect()
+            ->route('pharmacy.orders.show', $result['order'])
+            ->with('success', $result['message']);
+    }
+
+    /**
+     * Read-only lookup of external receiving subsystem catalog (`GET /catalog`)
+     * for SKU visibility and explicit mapping. Never alters `pharmacy_products` or PMS stock.
+     */
+    public function receiverCatalog(Request $request): JsonResponse
+    {
+        $this->authorizeView();
+
+        $validated = $request->validate([
+            'search'        => ['nullable', 'string', 'max:120'],
+            'in_stock_only' => ['nullable', 'boolean'],
+            'per_page'      => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $res = $this->apiClient->fetchCatalog($validated);
+
+        return response()->json([
+            'source'      => 'external_supply_subsystem_catalog',
+            'ok'          => $res['ok'],
+            'http_status' => $res['http_status'],
+            'items'       => $res['items'],
+            'pagination'  => $res['pagination'],
+            'error'       => $res['error'],
+        ], $res['ok'] ? 200 : 502);
     }
 
     /**

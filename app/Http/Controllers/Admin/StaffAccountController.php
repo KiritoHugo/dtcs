@@ -19,6 +19,7 @@ class StaffAccountController extends Controller
 {
     public const STAFF_ROLE_SLUGS = [
         'med-tech',
+        'radiology',
         'rad-tech',
         'radiologist',
         'pharmacist',

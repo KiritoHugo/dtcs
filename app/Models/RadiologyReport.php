@@ -15,7 +15,7 @@ class RadiologyReport extends Model
     use HasStatusBadge;
 
     protected $fillable = [
-        'radiology_request_id', 'radiologist_id', 'findings', 'impression',
+        'radiology_request_id', 'radiologist_id', 'technique', 'findings', 'impression',
         'recommendations', 'status', 'approved_by', 'released_by',
         'approved_at', 'released_at',
     ];
@@ -30,6 +30,25 @@ class RadiologyReport extends Model
     public function approvedBy(): BelongsTo        { return $this->belongsTo(User::class, 'approved_by'); }
     public function releasedBy(): BelongsTo        { return $this->belongsTo(User::class, 'released_by'); }
 
-    
+    /**
+     * Return clinical recommendations without internal QA/return-for-correction annotations,
+     * safe for Doctor-facing views and official printable medical reports.
+     */
+    public function clinicalRecommendations(): ?string
+    {
+        $raw = $this->recommendations;
+        if ($raw === null || trim($raw) === '') {
+            return null;
+        }
+
+        $lines = preg_split('/\r\n|\r|\n/', $raw) ?: [];
+        $clinical = array_values(array_filter($lines, function (string $line): bool {
+            return ! str_starts_with(ltrim($line), '[Returned for Correction');
+        }));
+
+        $cleaned = trim(implode("\n", $clinical));
+
+        return $cleaned !== '' ? $cleaned : null;
+    }
 }
 

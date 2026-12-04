@@ -166,7 +166,7 @@ class PanelistFiveUserTypesTest extends TestCase
     public function test_staff_department_isolation_between_lab_radiology_and_pharmacy(): void
     {
         $medTech = $this->createUser('med-tech', 'Laboratory');
-        $radTech = $this->createUser('rad-tech', 'Radiology');
+        $radiology = $this->createUser('radiology', 'Radiology');
         $pharmacist = $this->createUser('pharmacist', 'Pharmacy');
 
         // MedTech accesses Lab, but blocked from Pharmacy & Surgery
@@ -174,10 +174,10 @@ class PanelistFiveUserTypesTest extends TestCase
         $this->actingAs($medTech)->get(route('pharmacy.dashboard'))->assertStatus(403);
         $this->actingAs($medTech)->get(route('surgery.dashboard'))->assertStatus(403);
 
-        // RadTech accesses Radiology, but blocked from Lab & Pharmacy
-        $this->actingAs($radTech)->get(route('radiology.dashboard'))->assertStatus(200);
-        $this->actingAs($radTech)->get(route('lab.dashboard'))->assertStatus(403);
-        $this->actingAs($radTech)->get(route('pharmacy.dashboard'))->assertStatus(403);
+        // Consolidated Radiology account accesses Radiology, but blocked from Lab & Pharmacy
+        $this->actingAs($radiology)->get(route('radiology.dashboard'))->assertStatus(200);
+        $this->actingAs($radiology)->get(route('lab.dashboard'))->assertStatus(403);
+        $this->actingAs($radiology)->get(route('pharmacy.dashboard'))->assertStatus(403);
 
         // Pharmacist accesses Pharmacy, but blocked from Radiology & Surgery
         $this->actingAs($pharmacist)->get(route('pharmacy.dashboard'))->assertStatus(200);

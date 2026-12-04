@@ -16,8 +16,8 @@ INSERT INTO `roles` (`id`, `name`, `slug`, `dashboard_route`, `description`, `cr
 (1, 'System Administrator',    'admin',          'admin.dashboard',     'Full access to all modules and system settings',              NOW(), NOW()),
 (2, 'Doctor',                  'doctor',         'doctor.dashboard',    'Order tests, prescriptions, surgeries, and diet requests',    NOW(), NOW()),
 (3, 'Medical Technologist',    'med-tech',       'lab.dashboard',       'Receive and process laboratory requests, encode results',      NOW(), NOW()),
-(4, 'Radiologic Technologist', 'rad-tech',       'radiology.dashboard', 'Perform imaging procedures and upload images',                 NOW(), NOW()),
-(5, 'Radiologist',             'radiologist',    'radiology.dashboard', 'Interpret imaging results and approve radiology reports',     NOW(), NOW()),
+(4, 'Radiologic Technologist', 'rad-tech',       'radiology.dashboard', 'Legacy role (consolidated into Radiology)',                    NOW(), NOW()),
+(5, 'Radiology',               'radiology',      'radiology.dashboard', 'Complete RIS workflow: imaging requests, scheduling, procedures, image upload, diagnostic reporting, approval, and release', NOW(), NOW()),
 (6, 'Pharmacist',              'pharmacist',     'pharmacy.dashboard',  'Verify and dispense prescriptions',                          NOW(), NOW()),
 (7, 'Dietitian / Nutritionist','dietitian',      'diet.dashboard',      'Create and manage therapeutic diet plans',                   NOW(), NOW()),
 (8, 'OR Coordinator',          'or-coordinator', 'surgery.dashboard',   'Schedule surgeries and assign operating rooms',               NOW(), NOW()),
@@ -39,7 +39,7 @@ INSERT INTO `users` (
 (1, 'System Administrator', 'kirito.zoldyck75@gmail.com',       'EMP-0001', 'Administration',       '09000000001', NULL, 1, '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', NOW(), NOW()),
 (2, 'Dr. Juan Dela Cruz',   'heike.hugo101@gmail.com',      'EMP-0002', 'Internal Medicine',    '09000000002', NULL, 1, '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', NOW(), NOW()),
 (3, 'Maria Santos',         'medtech@dtcs.com',     'EMP-0003', 'Laboratory',           '09000000003', NULL, 1, '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', NOW(), NOW()),
-(4, 'Jose Reyes',           'radtech@dtcs.com',     'EMP-0004', 'Radiology',            '09000000004', NULL, 1, '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', NOW(), NOW()),
+(4, 'Jose Reyes',           'radtech@dtcs.com',     'EMP-0004', 'Radiology',            '09000000004', NULL, 0, '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', NOW(), NOW()),
 (5, 'Dr. Ana Lim',          'radiologist@dtcs.com', 'EMP-0005', 'Radiology',            '09000000005', NULL, 1, '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', NOW(), NOW()),
 (6, 'Pedro Garcia',         'pharmacist@dtcs.com',  'EMP-0006', 'Pharmacy',             '09000000006', NULL, 1, '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', NOW(), NOW()),
 (7, 'Rosa Mendoza',         'dietitian@dtcs.com',   'EMP-0007', 'Nutrition & Dietetics','09000000007', NULL, 1, '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', NOW(), NOW()),
@@ -60,8 +60,8 @@ INSERT IGNORE INTO `role_user` (`user_id`, `role_id`) VALUES
 (1, 1), -- Admin -> admin
 (2, 2), -- Dr. Juan Dela Cruz -> doctor
 (3, 3), -- Maria Santos -> med-tech
-(4, 4), -- Jose Reyes -> rad-tech
-(5, 5), -- Dr. Ana Lim -> radiologist
+(4, 4), -- Jose Reyes -> legacy rad-tech (inactive, historical record preserved)
+(5, 5), -- Dr. Ana Lim -> radiology (consolidated single RIS account)
 (6, 6), -- Pedro Garcia -> pharmacist
 (7, 7), -- Rosa Mendoza -> dietitian
 (8, 8); -- Carlos Torres -> or-coordinator

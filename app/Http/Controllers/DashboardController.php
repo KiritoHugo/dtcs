@@ -1006,10 +1006,9 @@ class DashboardController extends Controller
         $today = now()->toDateString();
         /** @var User|null $user */
         $user = Auth::user();
-        $isRadiologist = $user ? $user->hasRole('radiologist') : false;
 
-        // Scope strictly to the logged-in Doctor when accessed by a Doctor without Admin/RIS staff role
-        $scopedDoctorId = ($user && $user->hasRole('doctor') && !$user->hasAnyRole(['admin', 'super_admin', 'rad-tech', 'radiologist']))
+        // Scope strictly to the logged-in Doctor when accessed by a Doctor without Admin/Radiology role
+        $scopedDoctorId = ($user && $user->hasRole('doctor') && !$user->hasAnyRole(['admin', 'super_admin', 'radiology']))
             ? $user->id
             : null;
 
@@ -1037,7 +1036,6 @@ class DashboardController extends Controller
         $approvedReportsCount  = (clone $rptQuery)->where('status', 'Approved')->count();
         $releasedReportsCount  = (clone $rptQuery)->where('status', 'Released')->count();
 
-        // Accurate, non-double-counted pending interpretation count
         $reportsPendingTotal = $studiesWithoutReportCount + $draftReportsCount + $approvedReportsCount;
 
         $stats = [
@@ -1048,6 +1046,8 @@ class DashboardController extends Controller
             'in_progress'               => (clone $reqQuery)->where('status', 'In Progress')->count(),
             'completed'                 => (clone $reqQuery)->where('status', 'Completed')->count(),
             'completed_exams'           => (clone $reqQuery)->where('status', 'Completed')->count(),
+            'draft_reports'             => $draftReportsCount,
+            'approved_reports'          => $approvedReportsCount,
             'reports_to_prepare'        => $studiesWithoutReportCount,
             'reports_awaiting_review'   => $studiesWithoutReportCount + $awaitingApprovalCount,
             'awaiting_review'           => $studiesWithoutReportCount + $awaitingApprovalCount,
@@ -1059,29 +1059,69 @@ class DashboardController extends Controller
             'awaiting_approval'         => $awaitingApprovalCount + $approvedReportsCount,
             'reports_approved'          => $approvedReportsCount,
             'reports_pending'           => $reportsPendingTotal,
-            'today_scheduled'           => (clone $reqQuery)->whereDate('updated_at', $today)->where('status', 'Scheduled')->count(),
-            'today_completed'           => (clone $reqQuery)->whereDate('updated_at', $today)->where('status', 'Completed')->count(),
+            'today_scheduled'           => (clone $reqQuery)->whereDate('scheduled_at', $today)->where('status', 'Scheduled')->count(),
+            'today_completed'           => (clone $reqQuery)->whereDate('completed_at', $today)->where('status', 'Completed')->count(),
             'reports_released'          => $releasedReportsCount,
             'released_reports'          => $releasedReportsCount,
             'reports_today'             => (clone $rptQuery)->whereDate('created_at', $today)->count(),
         ];
 
-        // Technologist procedure queue (Pending, Scheduled, In Progress, Completed)
+        // 1. Incoming Radiology Requests (Pending)
+        $incomingRequests = (clone $reqQuery)
+            ->where('status', 'Pending')
+            ->with('patient', 'doctor')
+            ->latest('requested_at')
+            ->take(10)
+            ->get();
+
+        // 2. Today's & Active Scheduled Examinations
+        $todaysSchedule = (clone $reqQuery)
+            ->with('patient', 'doctor')
+            ->where('status', 'Scheduled')
+            ->latest('scheduled_at')
+            ->take(10)
+            ->get();
+
+        // 3. Ongoing Examinations (In Progress)
+        $ongoingExams = (clone $reqQuery)
+            ->with('patient', 'doctor', 'images')
+            ->where('status', 'In Progress')
+            ->latest('updated_at')
+            ->take(10)
+            ->get();
+
+        // 4. Completed Examinations Awaiting Reports
+        $completedStudiesAwaitingReport = (clone $reqQuery)
+            ->where('status', 'Completed')
+            ->whereDoesntHave('report')
+            ->with('patient', 'doctor', 'images')
+            ->latest('completed_at')
+            ->take(10)
+            ->get();
+
+        // 5. Draft Reports (including returned for correction)
+        $draftReportsList = (clone $rptQuery)
+            ->where('status', 'Draft')
+            ->with('radiologyRequest.patient', 'radiologyRequest.doctor', 'radiologist')
+            ->latest('updated_at')
+            ->take(10)
+            ->get();
+
+        // 6. Reports Awaiting Release (Approved)
+        $reportsAwaitingRelease = (clone $rptQuery)
+            ->where('status', 'Approved')
+            ->with('radiologyRequest.patient', 'radiologyRequest.doctor', 'approvedBy')
+            ->latest('approved_at')
+            ->take(10)
+            ->get();
+
+        // Backward-compatible collections for existing analytics/charts
         $recentRequests = (clone $reqQuery)
             ->with('patient', 'doctor', 'images')
             ->latest()
             ->take(15)
             ->get();
 
-        // Today's & active scheduled imaging examinations for Rad-Tech
-        $todaysSchedule = (clone $reqQuery)
-            ->with('patient', 'doctor')
-            ->whereIn('status', ['Scheduled', 'In Progress'])
-            ->latest('scheduled_at')
-            ->take(8)
-            ->get();
-
-        // Radiologist interpretation queue (Draft/Approved reports)
         $pendingReports = (clone $rptQuery)
             ->whereIn('status', ['Draft', 'Approved'])
             ->with('radiologyRequest.patient', 'radiologyRequest.doctor', 'radiologyRequest.images')
@@ -1089,7 +1129,6 @@ class DashboardController extends Controller
             ->take(15)
             ->get();
 
-        // Reports returned for correction
         $returnedReportsList = (clone $rptQuery)
             ->where('status', 'Draft')
             ->where('recommendations', 'like', '%[Returned for Correction%')
@@ -1098,7 +1137,6 @@ class DashboardController extends Controller
             ->take(8)
             ->get();
 
-        // Recent approved / released reports
         $recentApprovedReports = (clone $rptQuery)
             ->whereIn('status', ['Approved', 'Released'])
             ->with('radiologyRequest.patient', 'radiologyRequest.doctor', 'approvedBy')
@@ -1106,20 +1144,14 @@ class DashboardController extends Controller
             ->take(8)
             ->get();
 
-        $completedStudiesAwaitingReport = (clone $reqQuery)
-            ->where('status', 'Completed')
-            ->whereDoesntHave('report')
-            ->with('patient', 'doctor', 'images')
-            ->latest()
-            ->take(15)
-            ->get();
-
         $recentRadActivities = ActivityLog::with('user')
             ->where('module', 'Radiology')
             ->when($scopedDoctorId !== null, fn($q) => $q->where('user_id', $scopedDoctorId))
             ->orderByDesc('logged_at')
-            ->take(6)
+            ->take(8)
             ->get();
+
+        $isRadiologist = $user ? $user->hasRole('radiology') : false;
 
         // Modality distribution for Rad-Tech analytics
         $modalityDistribution = (clone $reqQuery)
@@ -1157,9 +1189,13 @@ class DashboardController extends Controller
 
         return view('dashboard.radiology', compact(
             'stats',
+            'incomingRequests',
             'recentRequests',
             'todaysSchedule',
             'todaysImagingSchedule',
+            'ongoingExams',
+            'draftReportsList',
+            'reportsAwaitingRelease',
             'pendingReports',
             'pendingReportReviews',
             'returnedReportsList',

@@ -27,7 +27,7 @@ class DashboardController extends Controller
         $adminCount      = User::whereHas('roles', fn($q) => $q->where('slug', 'admin'))->count();
         $doctorCount     = User::whereHas('roles', fn($q) => $q->where('slug', 'doctor'))->count();
         $staffCount      = User::whereHas('roles', fn($q) => $q->whereIn('slug', [
-            'med-tech', 'rad-tech', 'radiologist', 'pharmacist', 'dietitian', 'or-coordinator', 'or-staff',
+            'med-tech', 'radiology', 'rad-tech', 'radiologist', 'pharmacist', 'dietitian', 'or-coordinator', 'or-staff',
         ]))->count();
 
         // Count patients safely (aggregate count only — no patient PII exposed)
@@ -124,7 +124,7 @@ class DashboardController extends Controller
             [
                 'code'        => 'RIS',
                 'name'        => 'Radiology (RIS)',
-                'staff_count' => User::whereHas('roles', fn($q) => $q->whereIn('slug', ['rad-tech', 'radiologist']))->where('is_active', true)->count(),
+                'staff_count' => User::whereHas('roles', fn($q) => $q->where('slug', 'radiology'))->where('is_active', true)->count(),
                 'total_ops'   => RadiologyRequest::count(),
                 'pending_ops' => RadiologyRequest::where('status', 'Pending')->count(),
                 'status'      => 'Operational',

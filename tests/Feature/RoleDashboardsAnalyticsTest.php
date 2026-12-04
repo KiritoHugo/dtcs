@@ -215,15 +215,16 @@ class RoleDashboardsAnalyticsTest extends TestCase
         $this->assertGreaterThanOrEqual(1, $stats['specimen_received']);
     }
 
-    public function test_rad_tech_and_radiologist_dashboards_differentiate_metrics_and_fix_double_counting(): void
+    public function test_consolidated_radiology_dashboard_renders_unified_kpis_and_blocks_legacy_roles(): void
     {
-        $radTech     = $this->createUserWithRole('rad-tech', 'RadTech');
-        $radiologist = $this->createUserWithRole('radiologist', 'RadDoc');
+        $radiology   = $this->createUserWithRole('radiology', 'RadUnified');
+        $legacyTech  = $this->createUserWithRole('rad-tech', 'RadTechLegacy');
+        $legacyDoc   = $this->createUserWithRole('radiologist', 'RadDocLegacy');
         $doctor      = $this->createUserWithRole('doctor', 'OrderDoc');
         $patient     = $this->createPatient();
 
-        // 1 Completed study with NO report yet -> awaiting report preparation
-        $studyWithoutReport = RadiologyRequest::create([
+        // 1 Completed study with NO report yet -> awaiting report encoding
+        RadiologyRequest::create([
             'request_no'   => 'RAD-1-' . uniqid(),
             'patient_id'   => $patient->id,
             'doctor_id'    => $doctor->id,
@@ -235,7 +236,7 @@ class RoleDashboardsAnalyticsTest extends TestCase
             'completed_at' => now(),
         ]);
 
-        // 1 Completed study WITH a Draft report -> under review
+        // 1 Completed study WITH a Draft report
         $studyWithDraft = RadiologyRequest::create([
             'request_no'   => 'RAD-2-' . uniqid(),
             'patient_id'   => $patient->id,
@@ -250,30 +251,28 @@ class RoleDashboardsAnalyticsTest extends TestCase
 
         RadiologyReport::create([
             'radiology_request_id' => $studyWithDraft->id,
-            'radiologist_id'       => $radiologist->id,
+            'radiologist_id'       => $radiology->id,
             'findings'             => 'Normal CT',
             'impression'           => 'Unremarkable',
             'status'               => 'Draft',
         ]);
 
-        // 1. Test Rad-Tech View
-        $techRes = $this->actingAs($radTech)->get(route('radiology.dashboard'));
-        $techRes->assertStatus(200);
-        $techRes->assertSee('Pending Imaging Requests');
-        $techRes->assertSee('Scheduled Examinations');
-        $techRes->assertSee('Examinations In Progress');
-        $techRes->assertSee('Completed Examinations');
-        $techRes->assertSee('Reports to Prepare');
-        $techRes->assertSee('Modality Distribution');
+        // Consolidated single Radiology account sees unified 7-KPI / 6-section workspace
+        $res = $this->actingAs($radiology)->get(route('radiology.dashboard'));
+        $res->assertStatus(200);
+        $res->assertSee('Radiology Workspace');
+        $res->assertSee('Pending Requests');
+        $res->assertSee('Scheduled Examinations');
+        $res->assertSee('In Progress');
+        $res->assertSee('Completed Examinations');
+        $res->assertSee('Draft Reports');
+        $res->assertSee('Approved Reports');
+        $res->assertSee('Released Reports');
+        $res->assertSee('Modality Distribution');
 
-        // 2. Test Radiologist View
-        $radRes = $this->actingAs($radiologist)->get(route('radiology.dashboard'));
-        $radRes->assertStatus(200);
-        $radRes->assertSee('Reports Awaiting Review');
-        $radRes->assertSee('Reports Under Review');
-        $radRes->assertSee('Reports Returned for Correction');
-        $radRes->assertSee('Reports Awaiting Approval');
-        $radRes->assertSee('Reports Released');
+        // Legacy separate roles are blocked (403)
+        $this->actingAs($legacyTech)->get(route('radiology.dashboard'))->assertStatus(403);
+        $this->actingAs($legacyDoc)->get(route('radiology.dashboard'))->assertStatus(403);
     }
 
     public function test_pharmacist_dashboard_renders_five_scorecards_and_dispensing_trends(): void

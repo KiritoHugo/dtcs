@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Models\RadiologyRequest;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreRadiologyReportRequest extends FormRequest
@@ -11,6 +13,7 @@ class StoreRadiologyReportRequest extends FormRequest
     public function rules(): array
     {
         $rules = [
+            'technique'       => 'nullable|string|max:2000',
             'findings'        => 'required|string|min:10',
             'impression'      => 'required|string|min:5',
             'recommendations' => 'nullable|string|max:2000',
@@ -21,6 +24,12 @@ class StoreRadiologyReportRequest extends FormRequest
                 'required',
                 'exists:radiology_requests,id',
                 'unique:radiology_reports,radiology_request_id',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $radReq = RadiologyRequest::find($value);
+                    if ($radReq && $radReq->status !== 'Completed') {
+                        $fail("A diagnostic report can only be created after the imaging examination is marked Completed (current status: {$radReq->status}).");
+                    }
+                },
             ];
         }
 

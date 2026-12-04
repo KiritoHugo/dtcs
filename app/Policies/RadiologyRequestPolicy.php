@@ -10,12 +10,25 @@ class RadiologyRequestPolicy
 {
     use HandlesAuthorization;
 
+    protected function hasRadiologyPermission(User $user, string $permission): bool
+    {
+        if (! $user->hasRole('radiology') || $user->is_active === false) {
+            return false;
+        }
+
+        return $user->hasPermission($permission);
+    }
+
     /**
      * Determine whether the user can view any radiology requests.
      */
     public function viewAny(User $user): bool
     {
-        return $user->hasAnyRole(['admin', 'doctor', 'rad-tech', 'radiologist']);
+        if ($user->is_active === false) {
+            return false;
+        }
+
+        return $user->hasAnyRole(['super_admin', 'admin', 'doctor', 'radiology']);
     }
 
     /**
@@ -23,11 +36,15 @@ class RadiologyRequestPolicy
      */
     public function view(User $user, RadiologyRequest $radiologyRequest): bool
     {
-        if ($user->hasRole('doctor') && ! $user->hasAnyRole(['admin', 'super_admin'])) {
+        if ($user->is_active === false) {
+            return false;
+        }
+
+        if ($user->hasRole('doctor') && ! $user->hasAnyRole(['admin', 'super_admin', 'radiology'])) {
             return $radiologyRequest->doctor_id === $user->id;
         }
 
-        return $user->hasAnyRole(['admin', 'super_admin', 'rad-tech', 'radiologist']);
+        return $user->hasAnyRole(['super_admin', 'admin', 'radiology']);
     }
 
     /**
@@ -35,7 +52,7 @@ class RadiologyRequestPolicy
      */
     public function create(User $user): bool
     {
-        return $user->hasRole('doctor');
+        return $user->is_active !== false && $user->hasRole('doctor');
     }
 
     /**
@@ -43,11 +60,11 @@ class RadiologyRequestPolicy
      */
     public function update(User $user, RadiologyRequest $radiologyRequest): bool
     {
-        if ($radiologyRequest->status !== 'Pending') {
+        if ($radiologyRequest->status !== 'Pending' || $user->is_active === false) {
             return false;
         }
 
-        return $user->hasRole('doctor');
+        return $user->hasRole('doctor') && $radiologyRequest->doctor_id === $user->id;
     }
 
     /**
@@ -55,15 +72,15 @@ class RadiologyRequestPolicy
      */
     public function delete(User $user, RadiologyRequest $radiologyRequest): bool
     {
-        if ($radiologyRequest->status !== 'Pending') {
+        if ($radiologyRequest->status !== 'Pending' || $user->is_active === false) {
             return false;
         }
 
-        return $user->hasRole('doctor');
+        return $user->hasRole('doctor') && $radiologyRequest->doctor_id === $user->id;
     }
 
     /**
-     * Determine whether the user can schedule/process the imaging procedure (Rad Techs when Pending).
+     * Determine whether the user can schedule the imaging examination (Radiology role when Pending).
      */
     public function schedule(User $user, RadiologyRequest $radiologyRequest): bool
     {
@@ -71,11 +88,11 @@ class RadiologyRequestPolicy
             return false;
         }
 
-        return $user->hasRole('rad-tech');
+        return $this->hasRadiologyPermission($user, 'ris.procedures.manage');
     }
 
     /**
-     * Determine whether the user can start the imaging procedure (Rad Techs when Scheduled).
+     * Determine whether the user can start the imaging examination (Radiology role when Scheduled).
      */
     public function start(User $user, RadiologyRequest $radiologyRequest): bool
     {
@@ -83,30 +100,30 @@ class RadiologyRequestPolicy
             return false;
         }
 
-        return $user->hasRole('rad-tech');
+        return $this->hasRadiologyPermission($user, 'ris.procedures.manage');
     }
 
     /**
-     * Determine whether the user can upload scan images/records (Rad Techs when Scheduled or In Progress).
+     * Determine whether the user can upload imaging files/documents (Radiology role when Scheduled or In Progress).
      */
     public function uploadImage(User $user, RadiologyRequest $radiologyRequest): bool
     {
-        if (! in_array($radiologyRequest->status, ['Scheduled', 'In Progress'])) {
+        if (! in_array($radiologyRequest->status, ['Scheduled', 'In Progress'], true)) {
             return false;
         }
 
-        return $user->hasRole('rad-tech');
+        return $this->hasRadiologyPermission($user, 'ris.images.upload');
     }
 
     /**
-     * Determine whether the user can mark the imaging procedure as completed (Rad Techs when Scheduled or In Progress).
+     * Determine whether the user can mark the imaging examination completed (Radiology role when Scheduled or In Progress).
      */
     public function complete(User $user, RadiologyRequest $radiologyRequest): bool
     {
-        if (! in_array($radiologyRequest->status, ['Scheduled', 'In Progress'])) {
+        if (! in_array($radiologyRequest->status, ['Scheduled', 'In Progress'], true)) {
             return false;
         }
 
-        return $user->hasRole('rad-tech');
+        return $this->hasRadiologyPermission($user, 'ris.procedures.manage');
     }
 }

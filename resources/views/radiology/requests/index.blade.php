@@ -1,15 +1,19 @@
 @extends('layouts.app')
-@section('title', 'Radiology Requests')
-@section('page-title', 'Radiology Requests')
+@php $isTrackingView = ($viewMode ?? request('view')) === 'tracking'; @endphp
+@section('title', $isTrackingView ? 'Examination Tracking' : 'Radiology Requests')
+@section('page-title', $isTrackingView ? 'Radiology Examination Tracking' : 'Radiology Requests')
 @section('breadcrumb')
     <li class="breadcrumb-item"><a href="{{ route('radiology.dashboard') }}">RIS</a></li>
-    <li class="breadcrumb-item active">Requests</li>
+    <li class="breadcrumb-item active">{{ $isTrackingView ? 'Examination Tracking' : 'Requests' }}</li>
 @endsection
 @section('content')
 <div class="card">
     <div class="card-header d-flex flex-wrap gap-2 align-items-center">
         {{-- Search & Filters --}}
         <form class="d-flex gap-2 flex-wrap flex-grow-1" method="GET" id="filter-form">
+            @if($isTrackingView)
+                <input type="hidden" name="view" value="tracking">
+            @endif
             <input type="text" name="search" id="filter-search" class="form-control form-control-sm" placeholder="Search request no, patient…" value="{{ request('search') }}" style="max-width:220px">
             <select name="status" id="filter-status" class="form-select form-select-sm" style="max-width:140px">
                 <option value="">All Statuses</option>
@@ -64,42 +68,42 @@
                                     'text_class' => 'text-primary'
                                 ]
                             ];
-                            if ($req->status === 'Pending' && auth()->user()->hasRole('rad-tech')) {
+                            if ($req->status === 'Pending' && auth()->user()->can('schedule', $req)) {
                                 $rowActions[] = [
                                     'type' => 'form',
                                     'url' => route('radiology.requests.schedule', $req),
                                     'method' => 'PATCH',
-                                    'title' => 'Schedule Procedure',
+                                    'title' => 'Schedule Examination',
                                     'icon' => 'bi-calendar-event',
                                     'btn_class' => 'action-success',
                                     'text_class' => 'text-success'
                                 ];
-                            } elseif ($req->status === 'Scheduled' && auth()->user()->hasRole('rad-tech')) {
+                            } elseif ($req->status === 'Scheduled' && auth()->user()->can('start', $req)) {
                                 $rowActions[] = [
                                     'type' => 'form',
                                     'url' => route('radiology.requests.start', $req),
                                     'method' => 'PATCH',
-                                    'title' => 'Start Imaging Procedure',
+                                    'title' => 'Start Examination',
                                     'icon' => 'bi-play-circle',
                                     'btn_class' => 'action-view',
                                     'text_class' => 'text-primary'
                                 ];
-                            } elseif (in_array($req->status, ['Scheduled', 'In Progress']) && auth()->user()->hasRole('rad-tech')) {
+                            } elseif (in_array($req->status, ['Scheduled', 'In Progress']) && auth()->user()->can('complete', $req)) {
                                 $rowActions[] = [
                                     'type' => 'form',
                                     'url' => route('radiology.requests.complete', $req),
                                     'method' => 'PATCH',
-                                    'title' => 'Complete Procedure',
+                                    'title' => 'Complete Examination',
                                     'icon' => 'bi-check-circle',
                                     'btn_class' => 'action-info',
                                     'text_class' => 'text-info',
-                                    'confirm' => 'Complete procedure and send study for radiologist interpretation?'
+                                    'confirm' => 'Mark this examination as completed and ready for diagnostic reporting?'
                                 ];
-                            } elseif (in_array($req->status, ['Completed', 'In Progress', 'Scheduled', 'Pending']) && (auth()->user()->hasAnyRole(['admin', 'super_admin', 'radiologist']) || (auth()->user()->hasRole('rad-tech') && auth()->user()->hasPermission('ris.reports.prepare'))) && !$req->report) {
+                            } elseif ($req->status === 'Completed' && auth()->user()->can('create', \App\Models\RadiologyReport::class) && !$req->report) {
                                 $rowActions[] = [
                                     'type' => 'link',
                                     'url' => route('radiology.reports.create') . '?radiology_request_id=' . $req->id,
-                                    'title' => 'Create Diagnostic Report',
+                                    'title' => 'Encode Diagnostic Report',
                                     'icon' => 'bi-journal-medical',
                                     'btn_class' => 'action-success',
                                     'text_class' => 'text-success'

@@ -1037,7 +1037,11 @@ CREATE TABLE IF NOT EXISTS `radiology_requests` (
   `status` enum('Pending','Scheduled','In Progress','Completed','Cancelled') NOT NULL DEFAULT 'Pending',
   `requested_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `scheduled_at` timestamp NULL DEFAULT NULL,
+  `scheduled_by` bigint unsigned DEFAULT NULL,
+  `started_at` timestamp NULL DEFAULT NULL,
+  `started_by` bigint unsigned DEFAULT NULL,
   `completed_at` timestamp NULL DEFAULT NULL,
+  `completed_by` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -1073,6 +1077,7 @@ CREATE TABLE IF NOT EXISTS `radiology_reports` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `radiology_request_id` bigint unsigned NOT NULL,
   `radiologist_id` bigint unsigned NOT NULL,
+  `technique` text,
   `findings` text NOT NULL,
   `impression` text NOT NULL,
   `recommendations` text,
@@ -1092,6 +1097,13 @@ CREATE TABLE IF NOT EXISTS `radiology_reports` (
   CONSTRAINT `radiology_reports_radiologist_id_foreign` FOREIGN KEY (`radiologist_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `radiology_reports_radiology_request_id_foreign` FOREIGN KEY (`radiology_request_id`) REFERENCES `radiology_requests` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `radiology_reports_released_by_foreign` FOREIGN KEY (`released_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `radiology_request_sequences` (
+  `year` smallint unsigned NOT NULL,
+  `last_number` int unsigned NOT NULL DEFAULT '0',
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`year`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -1508,7 +1520,16 @@ CREATE TABLE IF NOT EXISTS `pharmacy_order_requests` (
   `remarks` text,
   `status` varchar(64) NOT NULL DEFAULT 'Draft',
   `integration_status` varchar(64) NOT NULL DEFAULT 'Pending Subsystem Integration',
+  `idempotency_key` varchar(128) DEFAULT NULL,
+  `integration_attempts` int unsigned NOT NULL DEFAULT '0',
+  `last_integration_attempt_at` timestamp NULL DEFAULT NULL,
+  `integration_acknowledged_at` timestamp NULL DEFAULT NULL,
+  `last_integration_http_status` smallint unsigned DEFAULT NULL,
   `external_subsystem_reference` varchar(128) DEFAULT NULL,
+  `external_requisition_number` varchar(128) DEFAULT NULL,
+  `external_subsystem_status` varchar(64) DEFAULT NULL,
+  `external_status_synced_at` timestamp NULL DEFAULT NULL,
+  `external_acknowledged_at` timestamp NULL DEFAULT NULL,
   `integration_error` text,
   `approved_by_name` varchar(150) DEFAULT NULL,
   `approved_by_user_id` bigint unsigned DEFAULT NULL,
@@ -1526,10 +1547,14 @@ CREATE TABLE IF NOT EXISTS `pharmacy_order_requests` (
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `pharmacy_order_requests_order_reference_unique` (`order_reference`),
+  UNIQUE KEY `pharmacy_order_requests_idempotency_key_unique` (`idempotency_key`),
   KEY `pharmacy_order_requests_destination_subsystem_index` (`destination_subsystem`),
   KEY `pharmacy_order_requests_requested_by_index` (`requested_by`),
   KEY `pharmacy_order_requests_request_date_index` (`request_date`),
   KEY `pharmacy_order_requests_status_index` (`status`),
+  KEY `pharmacy_order_requests_integration_status_index` (`integration_status`),
+  KEY `pharmacy_order_requests_external_requisition_number_index` (`external_requisition_number`),
+  KEY `pharmacy_order_requests_external_subsystem_status_index` (`external_subsystem_status`),
   KEY `pharmacy_order_requests_priority_index` (`priority`),
   KEY `pharmacy_order_requests_cancelled_by_index` (`cancelled_by`),
   CONSTRAINT `fk_por_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT
@@ -1557,6 +1582,28 @@ CREATE TABLE IF NOT EXISTS `pharmacy_order_request_items` (
   KEY `pharmacy_order_request_items_pharmacy_product_id_index` (`pharmacy_product_id`),
   CONSTRAINT `fk_pori_order_id` FOREIGN KEY (`pharmacy_order_request_id`) REFERENCES `pharmacy_order_requests` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_pori_product_id` FOREIGN KEY (`pharmacy_product_id`) REFERENCES `pharmacy_products` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `pharmacy_supply_catalog_mappings` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `pharmacy_product_id` bigint unsigned NOT NULL,
+  `pms_medicine_code` varchar(64) NOT NULL,
+  `receiver_sku` varchar(128) NOT NULL,
+  `receiver_item_id` varchar(128) DEFAULT NULL,
+  `receiver_product_name` varchar(255) DEFAULT NULL,
+  `receiver_unit` varchar(64) DEFAULT NULL,
+  `mapping_source` varchar(32) NOT NULL DEFAULT 'manual',
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `mapped_by` bigint unsigned DEFAULT NULL,
+  `last_verified_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `pms_supply_catalog_mappings_product_unique` (`pharmacy_product_id`),
+  KEY `pms_supply_catalog_mappings_pms_code_index` (`pms_medicine_code`),
+  KEY `pms_supply_catalog_mappings_receiver_sku_index` (`receiver_sku`),
+  CONSTRAINT `fk_pscm_product_id` FOREIGN KEY (`pharmacy_product_id`) REFERENCES `pharmacy_products` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_pscm_mapped_by` FOREIGN KEY (`mapped_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `pharmacy_replenishment_requests` (

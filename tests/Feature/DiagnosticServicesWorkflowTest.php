@@ -56,11 +56,28 @@ class DiagnosticServicesWorkflowTest extends TestCase
         $this->attachPermissionToRole($seniorRole, 'lis.results.release');
         $this->medTechVerifier->roles()->attach($seniorRole->id);
 
-        // Radiology Staff: rad-tech
-        $this->radTech = $this->createUserWithRole('rad-tech', "radtech_{$uniq}@hospital.test", 'Rad Tech Imaging');
+        // Legacy Rad-Tech (deactivated/consolidated)
+        $this->radTech = $this->createUserWithRole('rad-tech', "radtech_{$uniq}@hospital.test", 'Rad Tech Legacy');
+        $this->radTech->update(['is_active' => false]);
 
-        // Radiologist: radiologist
-        $this->radiologist = $this->createUserWithRole('radiologist', "radiologist_{$uniq}@hospital.test", 'Dr. Carol Radiologist');
+        // Consolidated Radiology account (replaces separate rad-tech + radiologist roles)
+        $this->radiologist = $this->createUserWithRole('radiology', "radiology_{$uniq}@hospital.test", 'Dr. Ana Lim Radiology');
+        $radRole = Role::where('slug', 'radiology')->first();
+        foreach ([
+            'ris.requests.view',
+            'ris.procedures.manage',
+            'ris.images.upload',
+            'ris.images.view',
+            'ris.reports.prepare',
+            'ris.reports.review',
+            'ris.reports.delete',
+            'ris.reports.approve',
+            'ris.reports.release',
+            'ris.reports.print',
+            'diagnostics.results.view',
+        ] as $slug) {
+            $this->attachPermissionToRole($radRole, $slug);
+        }
 
         // Patients
         $this->patientA = Patient::create([
@@ -426,10 +443,10 @@ class DiagnosticServicesWorkflowTest extends TestCase
     }
 
     /* ════════════════════════════════════════════════════════════════════════
-       3. RADIOLOGY STAFF (RAD-TECH) WORKFLOW & RESTRICTIONS
+       3. CONSOLIDATED RADIOLOGY WORKFLOW & LEGACY RAD-TECH RESTRICTION
        ════════════════════════════════════════════════════════════════════════ */
 
-    public function test_rad_tech_can_prepare_draft_report_when_authorized(): void
+    public function test_consolidated_radiology_can_prepare_draft_report_when_authorized(): void
     {
         $radReq = RadiologyRequest::create([
             'request_no'   => 'RR-2026-' . rand(1000, 9999),
@@ -442,13 +459,12 @@ class DiagnosticServicesWorkflowTest extends TestCase
             'completed_at' => now(),
         ]);
 
-        // Rad tech prepares draft report
-        $response = $this->actingAs($this->radTech)->post(route('radiology.reports.store'), [
+        // Consolidated Radiology user prepares draft report
+        $response = $this->actingAs($this->radiologist)->post(route('radiology.reports.store'), [
             'radiology_request_id' => $radReq->id,
-            'radiologist_id'       => $this->radiologist->id,
-            'findings'             => 'Preliminary tech notes: Normal heart contour and clear lungs.',
-            'impression'           => 'Pending Radiologist confirmation.',
-            'recommendations'      => 'Awaiting formal reading.',
+            'findings'             => 'Normal heart contour and clear lungs.',
+            'impression'           => 'Unremarkable chest radiograph.',
+            'recommendations'      => 'Clinical correlation advised.',
         ]);
 
         $response->assertRedirect();
@@ -460,8 +476,8 @@ class DiagnosticServicesWorkflowTest extends TestCase
         ]);
 
         $this->assertDatabaseHas('activity_logs', [
-            'user_id' => $this->radTech->id,
-            'action'  => 'Radiology Report Prepared',
+            'user_id' => $this->radiologist->id,
+            'action'  => 'Radiology Report Created',
             'module'  => 'Radiology',
         ]);
     }
@@ -486,17 +502,19 @@ class DiagnosticServicesWorkflowTest extends TestCase
             'status'               => 'Draft',
         ]);
 
-        // Rad tech cannot approve report -> 403
+        // Disabled legacy rad-tech session is globally terminated & redirected to login (cannot approve)
         $this->actingAs($this->radTech)
              ->patch(route('radiology.reports.approve', $report))
-             ->assertStatus(403);
+             ->assertRedirect(route('login'));
+        $this->assertGuest();
 
         $report->update(['status' => 'Approved']);
 
-        // Rad tech cannot release report -> 403
+        // Disabled legacy rad-tech session is globally terminated & redirected to login (cannot release)
         $this->actingAs($this->radTech)
              ->patch(route('radiology.reports.release', $report))
-             ->assertStatus(403);
+             ->assertRedirect(route('login'));
+        $this->assertGuest();
     }
 
     /* ════════════════════════════════════════════════════════════════════════

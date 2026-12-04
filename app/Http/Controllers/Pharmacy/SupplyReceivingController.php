@@ -80,11 +80,7 @@ class SupplyReceivingController extends Controller
         $this->authorizeView();
 
         $readyRequests = PharmacyOrderRequest::with(['items', 'requestedByUser:id,name'])
-            ->whereIn('status', [
-                PharmacyOrderRequest::STATUS_RECEIVED,
-                PharmacyOrderRequest::STATUS_APPROVED,
-                PharmacyOrderRequest::STATUS_PARTIALLY_FULFILLED,
-            ])
+            ->readyForReceiving()
             ->orderByDesc('approved_at')
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
@@ -135,11 +131,7 @@ class SupplyReceivingController extends Controller
         $this->authorizeRecord();
 
         $readyRequests = PharmacyOrderRequest::with('items')
-            ->whereIn('status', [
-                PharmacyOrderRequest::STATUS_RECEIVED,
-                PharmacyOrderRequest::STATUS_APPROVED,
-                PharmacyOrderRequest::STATUS_PARTIALLY_FULFILLED,
-            ])
+            ->readyForReceiving()
             ->orderByDesc('id')
             ->get();
 
@@ -193,7 +185,7 @@ class SupplyReceivingController extends Controller
 
         if (! $orderRequest->isReadyForReceiving()) {
             throw ValidationException::withMessages([
-                'pharmacy_order_request_id' => "Supply Request [{$orderRequest->order_reference}] has status [{$orderRequest->status}] and is not eligible for delivery receiving (must be Order Received, Approved, or Partially Fulfilled).",
+                'pharmacy_order_request_id' => "Supply Request [{$orderRequest->order_reference}] has status [{$orderRequest->display_status}] and is not eligible for delivery receiving (must be Issued / To Receive, manually Approved, or Partially Fulfilled).",
             ]);
         }
 

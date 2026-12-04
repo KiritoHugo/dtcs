@@ -26,6 +26,11 @@ class RoleMiddleware
             return redirect()->route('login');
         }
 
+        // Disabled accounts cannot access role-protected routes
+        if ($request->user()->is_active === false) {
+            abort(403, 'Your account has been deactivated and cannot access this resource.');
+        }
+
         // Check if the user holds any of the required roles
         if (! $request->user()->hasAnyRole($roles)) {
             try {

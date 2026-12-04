@@ -3601,6 +3601,7 @@
             'admin',
             'med-tech',
             'senior-med-tech',
+            'radiology',
             'rad-tech',
             'radiologist',
             'doctor',
@@ -3910,8 +3911,8 @@
                         } elseif ($primaryRole === 'med-tech') {
                             $roleTagline = 'Laboratory';
                             $brandSuffix = 'LIS';
-                        } elseif (in_array($primaryRole, ['rad-tech', 'radiologist'])) {
-                            $roleTagline = 'radiology';
+                        } elseif ($primaryRole === 'radiology') {
+                            $roleTagline = 'Radiology';
                             $brandSuffix = 'RIS';
                         } elseif ($primaryRole === 'pharmacist') {
                             $roleTagline = 'pharmacy';
@@ -4307,7 +4308,7 @@
                 $footerModule = 'System Administration';
             } elseif ($footerRole === 'med-tech') {
                 $footerModule = 'Laboratory Information System';
-            } elseif (in_array($footerRole, ['rad-tech', 'radiologist'])) {
+            } elseif ($footerRole === 'radiology') {
                 $footerModule = 'Radiology Information System';
             } elseif ($footerRole === 'pharmacist') {
                 $footerModule = 'Pharmacy Management System';

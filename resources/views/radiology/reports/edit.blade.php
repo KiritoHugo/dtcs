@@ -31,6 +31,12 @@
                     @endif
 
                     <div class="mb-3">
+                        <label class="form-label fw-semibold">Technique <span class="text-muted fw-normal small">(Optional)</span></label>
+                        <textarea name="technique" class="form-control @error('technique') is-invalid @enderror" rows="2" placeholder="Describe imaging protocol, views obtained, contrast usage, or positioning...">{{ old('technique', $radiologyReport->technique) }}</textarea>
+                        @error('technique')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+
+                    <div class="mb-3">
                         <label class="form-label fw-semibold">Findings (Observations) <span class="text-danger">*</span></label>
                         <textarea name="findings" class="form-control @error('findings') is-invalid @enderror" rows="6" required>{{ old('findings', $radiologyReport->findings) }}</textarea>
                         @error('findings')<div class="invalid-feedback">{{ $message }}</div>@enderror

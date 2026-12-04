@@ -135,6 +135,14 @@ class User extends Authenticatable
     }
 
     /**
+     * Check if the user holds the consolidated Radiology (RIS) role.
+     */
+    public function isRadiology(): bool
+    {
+        return $this->hasRole('radiology');
+    }
+
+    /**
      * Check if the user is a Patient.
      */
     public function isPatient(): bool

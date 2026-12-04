@@ -619,12 +619,12 @@ class PharmacyInventoryRestructuringTest extends TestCase
             'quantity_fulfilled'        => 0,
         ]);
 
-        // Request Tracking search filters strictly by Order Reference & maps statuses to the 6 tracking statuses
+        // Request Tracking search filters strictly by Order Reference & maps statuses clearly without confusing API ack with physical receipt
         $this->actingAs($this->pharmacist)
             ->get(route('pharmacy.orders.index', ['search' => $order->order_reference]))
             ->assertStatus(200)
             ->assertSee($order->order_reference)
-            ->assertSee('Order Received')
+            ->assertSee('Subsystem Acknowledged')
             ->assertSee('To Receive')
             ->assertDontSee('Under Review')
             ->assertDontSee('Received by Subsystem');
@@ -710,7 +710,7 @@ class PharmacyInventoryRestructuringTest extends TestCase
             ->assertRedirect(route('pharmacy.orders.index'));
         $this->assertDatabaseMissing('pharmacy_order_requests', ['id' => $draftOrder->id]);
 
-        // Order with status 'Order Received' (Received by Subsystem) automatically pops up in Receive Deliveries table
+        // Historical status 'Received by Subsystem' (Subsystem Acknowledged) MUST NOT unlock Receive Deliveries on its own
         $receivedOrder = PharmacyOrderRequest::create([
             'order_reference'       => 'POR-ORD-RCV-' . rand(1000, 9999),
             'requesting_department' => 'Central Hospital Pharmacy (PMS)',
@@ -755,12 +755,14 @@ class PharmacyInventoryRestructuringTest extends TestCase
             'quantity_fulfilled'        => 15,
         ]);
 
-        $this->assertTrue($receivedOrder->isReadyForReceiving());
+        $this->assertFalse($receivedOrder->isReadyForReceiving());
+        $this->assertTrue($order->isReadyForReceiving());
+        $this->assertTrue($partialOrder->isReadyForReceiving());
 
         $this->actingAs($this->pharmacist)
             ->get(route('pharmacy.orders.index'))
             ->assertStatus(200)
-            ->assertSee($receivedOrder->order_reference)
+            ->assertSee($order->order_reference)
             ->assertSee($partialOrder->order_reference)
             ->assertSee('View Details')
             ->assertSee('Receive Delivery')

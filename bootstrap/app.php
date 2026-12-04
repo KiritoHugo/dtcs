@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureOtpVerified;
 use App\Http\Middleware\EnsureSessionUnlocked;
 use App\Http\Middleware\EnsureSingleSessionActive;
+use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\RoleMiddleware;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -27,8 +28,9 @@ return Application::configure(basePath: dirname(__DIR__))
                 | SymfonyRequest::HEADER_X_FORWARDED_PROTO
         );
 
-        // Enforce single active session, session inactivity timeout & session lock checks on web requests
+        // Enforce active-account validation, single active session, session inactivity timeout & session lock checks on web requests
         $middleware->web(append: [
+            EnsureUserIsActive::class,
             EnsureSingleSessionActive::class,
             \App\Http\Middleware\EnsureSessionInactivity::class,
             EnsureSessionUnlocked::class,

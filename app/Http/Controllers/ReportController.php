@@ -23,14 +23,14 @@ class ReportController extends Controller
         $role = $user?->primaryRole;
 
         // Specialized clinical staff get redirected directly to their focused department report
-        if (in_array($role, ['med-tech', 'rad-tech', 'radiologist', 'pharmacist', 'or-coordinator', 'dietitian'], true)) {
+        if (in_array($role, ['med-tech', 'radiology', 'pharmacist', 'or-coordinator', 'dietitian'], true)) {
             return match ($role) {
-                'med-tech'                => redirect()->route('reports.laboratory.activity'),
-                'rad-tech', 'radiologist' => redirect()->route('reports.radiology.activity'),
-                'pharmacist'              => redirect()->route('reports.pharmacy.activity'),
-                'or-coordinator'          => redirect()->route('reports.surgery.activity'),
-                'dietitian'               => redirect()->route('reports.diet.activity'),
-                default                   => redirect()->route('dashboard'),
+                'med-tech'       => redirect()->route('reports.laboratory.activity'),
+                'radiology'      => redirect()->route('reports.radiology.activity'),
+                'pharmacist'     => redirect()->route('reports.pharmacy.activity'),
+                'or-coordinator' => redirect()->route('reports.surgery.activity'),
+                'dietitian'      => redirect()->route('reports.diet.activity'),
+                default          => redirect()->route('dashboard'),
             };
         }
 

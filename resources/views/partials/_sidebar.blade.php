@@ -526,7 +526,7 @@
     <i class="bi bi-speedometer2"></i> Dashboard
 </a>
 
-@if(in_array($role, ['med-tech', 'rad-tech', 'radiologist']))
+@if(in_array($role, ['med-tech', 'radiology']))
 <div class="sb-nav-label" style="margin-top:.5rem;">DIAGNOSTIC SERVICES</div>
 
 @if($role === 'med-tech')
@@ -553,28 +553,31 @@
 </a>
 @endif
 
-@if(in_array($role, ['rad-tech', 'radiologist']))
-{{-- ── Radiology (RIS) ── --}}
-<button class="nav-link sb-group-toggle {{ $radActive ? 'active' : '' }}"
-        data-bs-toggle="collapse" data-bs-target="#grp-rad-staff"
-        aria-expanded="{{ $radActive ? 'true' : 'false' }}" aria-controls="grp-rad-staff">
-    <i class="bi bi-activity"></i>
-    <span class="sb-group-label">Radiology <span class="sb-badge">RIS</span></span>
-    <i class="bi bi-chevron-down sb-chevron"></i>
-</button>
-<div class="collapse {{ $radActive ? 'show' : '' }}" id="grp-rad-staff">
-    <div class="sb-group-body">
-        <a href="{{ route('radiology.requests.index') }}" class="nav-link sb-sub {{ request()->routeIs('radiology.requests.*') ? 'active' : '' }}">
-            <i class="bi bi-image"></i> Imaging Requests
-        </a>
-        <a href="{{ route('radiology.reports.index') }}" class="nav-link sb-sub {{ request()->routeIs('radiology.reports.*') ? 'active' : '' }}">
-            <i class="bi bi-file-text"></i> Reports
-        </a>
-        <a href="{{ route('reports.radiology.activity') }}" class="nav-link sb-sub {{ request()->routeIs('reports.radiology.*') ? 'active' : '' }}">
-            <i class="bi bi-file-earmark-bar-graph"></i> Radiology Reports
-        </a>
-    </div>
-</div>
+@if($role === 'radiology')
+{{-- ── Radiology (RIS) — Single Consolidated Radiology Workspace (LIS-Consistent Flat Navigation) ── --}}
+<a href="{{ route('radiology.requests.index') }}" class="nav-link {{ request()->routeIs('radiology.requests.*') && request('view') !== 'tracking' ? 'active' : '' }}">
+    <i class="bi bi-list-task"></i> Radiology Requests
+</a>
+<a href="{{ route('radiology.requests.index', ['view' => 'tracking']) }}" class="nav-link {{ request()->routeIs('radiology.requests.index') && request('view') === 'tracking' ? 'active' : '' }}">
+    <i class="bi bi-activity"></i> Examination Tracking
+</a>
+<a href="{{ route('radiology.images.index') }}" class="nav-link {{ request()->routeIs('radiology.images.*') ? 'active' : '' }}">
+    <i class="bi bi-images"></i> Imaging Files
+</a>
+<a href="{{ route('radiology.reports.index') }}" class="nav-link {{ request()->routeIs('radiology.reports.*') ? 'active' : '' }}">
+    <i class="bi bi-file-earmark-medical"></i> Radiology Reports
+</a>
+<a href="{{ route('reports.radiology.activity') }}" class="nav-link {{ request()->routeIs('reports.radiology.*') ? 'active' : '' }}">
+    <i class="bi bi-file-earmark-bar-graph"></i> RIS Analytics &amp; Reports
+</a>
+
+<div class="sb-nav-label" style="margin-top:.5rem;">RADIOLOGY MANAGEMENT</div>
+<a href="{{ route('radiology.catalog.index') }}" class="nav-link {{ request()->routeIs('radiology.catalog.*') ? 'active' : '' }}">
+    <i class="bi bi-book-half"></i> Radiology Service Catalog
+</a>
+<a href="{{ route('radiology.resources.index') }}" class="nav-link {{ request()->routeIs('radiology.resources.*') ? 'active' : '' }}">
+    <i class="bi bi-box-seam"></i> Radiology Resource Monitoring
+</a>
 @endif
 
 @endif

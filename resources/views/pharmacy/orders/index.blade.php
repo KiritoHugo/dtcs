@@ -763,29 +763,31 @@
                             <th class="text-center">Items / Total Qty</th>
                             <th>Request Date</th>
                             <th class="text-center">Order Status</th>
+                            <th class="text-center">API Integration</th>
                             <th class="text-end">Actions &amp; PDF</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse($orders as $order)
                             @php
-                                $displayStatus = match($order->status) {
-                                    'Draft'                                => 'Draft',
-                                    'Submitted', 'Under Review'            => 'Submitted',
-                                    'Received by Subsystem'                => 'Order Received',
-                                    'Approved', 'Partially Fulfilled'      => 'To Receive',
-                                    'Fulfilled'                            => 'Fulfilled',
-                                    'Rejected', 'Cancelled'                => 'Cancelled',
-                                    default                                => $order->status,
-                                };
+                                $displayStatus = $order->display_status;
                                 $stPill = match($displayStatus) {
-                                    'Draft'          => 'sw-pill-void',
-                                    'Submitted'      => 'sw-pill-blue',
-                                    'Order Received' => 'sw-pill-teal',
-                                    'To Receive'     => 'sw-pill-pending',
-                                    'Fulfilled'      => 'sw-pill-paid',
-                                    'Cancelled'      => 'sw-pill-unpaid',
-                                    default          => 'sw-pill-void',
+                                    'Draft'                  => 'sw-pill-void',
+                                    'Submitted'              => 'sw-pill-blue',
+                                    'Subsystem Acknowledged' => 'sw-pill-teal',
+                                    'Approved (Preparing)'   => 'sw-pill-teal',
+                                    'To Receive'             => 'sw-pill-pending',
+                                    'Fulfilled'              => 'sw-pill-paid',
+                                    'Cancelled'              => 'sw-pill-unpaid',
+                                    default                  => 'sw-pill-void',
+                                };
+                                $intStatus = $order->integration_status ?? \App\Models\PharmacyOrderRequest::INTEGRATION_PENDING;
+                                $intPill = match(true) {
+                                    $order->isAcknowledgedBySubsystem()                                                => 'sw-pill-paid',
+                                    $intStatus === \App\Models\PharmacyOrderRequest::INTEGRATION_FAILED                => 'sw-pill-unpaid',
+                                    $order->requiresManualVerificationBeforeRetry()                                    => 'sw-pill-pending',
+                                    $intStatus === \App\Models\PharmacyOrderRequest::INTEGRATION_SENDING               => 'sw-pill-teal',
+                                    default                                                                            => 'sw-pill-void',
                                 };
                             @endphp
                             <tr>
@@ -793,6 +795,11 @@
                                     <a href="{{ route('pharmacy.orders.show', $order) }}" class="sw-code-mono">
                                         {{ $order->order_reference }}
                                     </a>
+                                    @if($order->external_requisition_number)
+                                        <div class="font-monospace" style="font-size: 0.70rem; color: var(--sw-muted);">
+                                            Req: {{ $order->external_requisition_number }}
+                                        </div>
+                                    @endif
                                 </td>
                                 <td class="text-center text-nowrap">
                                     <span class="fw-bold">{{ $order->items->count() }}</span> item(s)
@@ -801,6 +808,14 @@
                                 <td class="font-monospace text-nowrap" style="font-size: 0.75rem; color: var(--sw-muted);">{{ $order->request_date?->format('M d, Y h:i A') }}</td>
                                 <td class="text-center">
                                     <span class="sw-pill {{ $stPill }}">{{ $displayStatus }}</span>
+                                </td>
+                                <td class="text-center">
+                                    <span class="sw-pill {{ $intPill }}">{{ $intStatus }}</span>
+                                    @if($order->external_status_label)
+                                        <div style="font-size: 0.70rem; color: var(--sw-muted); margin-top: 2px;">
+                                            Receiver: {{ $order->external_status_label }}
+                                        </div>
+                                    @endif
                                 </td>
                                 <td class="text-end">
                                     @php
@@ -877,7 +892,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="text-center py-5" style="color: var(--sw-muted);">
+                                <td colspan="6" class="text-center py-5" style="color: var(--sw-muted);">
                                     <i class="bi bi-send-check fs-3 d-block mb-2 opacity-50"></i>
                                     No subsystem order requests found.
                                 </td>
@@ -933,14 +948,12 @@
                                     || ($fulTotal > 0 && $fulTotal < $reqTotal);
                                 $isSelectedReq = $selectedReceivingRequest && $selectedReceivingRequest->id === $req->id;
                                 $reqDisplayStatus = match($req->status) {
-                                    'Received by Subsystem'           => 'Order Received',
                                     'Approved', 'Partially Fulfilled' => 'To Receive',
-                                    default                           => $req->status,
+                                    default                           => $req->display_status,
                                 };
                                 $reqPill = match($reqDisplayStatus) {
-                                    'Order Received' => 'sw-pill-teal',
-                                    'To Receive'     => 'sw-pill-pending',
-                                    default          => 'sw-pill-blue',
+                                    'To Receive' => 'sw-pill-pending',
+                                    default      => 'sw-pill-blue',
                                 };
                             @endphp
                             <tr class="{{ $isSelectedReq ? 'table-active' : '' }}">
@@ -985,7 +998,7 @@
                         @empty
                             <tr>
                                 <td colspan="4" class="text-center py-4" style="color: var(--sw-muted);">
-                                    No Order Received or To Receive supply requests currently awaiting delivery.
+                                    No Approved or Partially Fulfilled supply requests currently awaiting delivery.
                                 </td>
                             </tr>
                         @endforelse

@@ -113,7 +113,7 @@ class SettingsRegistry
             'governance.admin_assignable_roles' => [
                 'scope'       => self::SCOPE_SUPER_ADMIN,
                 'type'        => 'array',
-                'default'     => ['med-tech', 'rad-tech', 'radiologist', 'pharmacist', 'dietitian', 'or-coordinator'],
+                'default'     => ['med-tech', 'radiology', 'pharmacist', 'dietitian', 'or-coordinator'],
                 'rules'       => ['required', 'array'],
                 'label'       => 'Admin-Assignable Staff Roles',
                 'description' => 'Role slugs that ordinary Administrators are permitted to create and assign.',

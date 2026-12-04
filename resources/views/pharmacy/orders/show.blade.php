@@ -6,24 +6,26 @@
 @include('pharmacy.inventory._subnav')
 
 @php
-    $displayStatus = match($order->status) {
-        'Draft'                           => 'Draft',
-        'Submitted', 'Under Review'       => 'Submitted',
-        'Received by Subsystem'           => 'Order Received',
-        'Approved', 'Partially Fulfilled' => 'To Receive',
-        'Fulfilled'                       => 'Fulfilled',
-        'Rejected', 'Cancelled'           => 'Cancelled',
-        default                           => $order->status,
-    };
+    $displayStatus = $order->display_status;
 
     $stBadge = match($displayStatus) {
-        'Draft'          => 'bg-secondary-subtle text-secondary border-secondary-subtle',
-        'Submitted'      => 'bg-primary-subtle text-primary border-primary-subtle',
-        'Order Received' => 'bg-info-subtle text-info-emphasis border-info-subtle',
-        'To Receive'     => 'bg-warning-subtle text-warning-emphasis border-warning-subtle',
-        'Fulfilled'      => 'bg-success text-white border-success',
-        'Cancelled'      => 'bg-danger-subtle text-danger border-danger-subtle',
-        default          => 'bg-light text-dark border',
+        'Draft'                  => 'bg-secondary-subtle text-secondary border-secondary-subtle',
+        'Submitted'              => 'bg-primary-subtle text-primary border-primary-subtle',
+        'Subsystem Acknowledged' => 'bg-info-subtle text-info-emphasis border-info-subtle',
+        'Approved (Preparing)'   => 'bg-info-subtle text-info-emphasis border-info-subtle',
+        'To Receive'             => 'bg-warning-subtle text-warning-emphasis border-warning-subtle',
+        'Fulfilled'              => 'bg-success text-white border-success',
+        'Cancelled'              => 'bg-danger-subtle text-danger border-danger-subtle',
+        default                  => 'bg-light text-dark border',
+    };
+
+    $integrationStatus = $order->integration_status ?? \App\Models\PharmacyOrderRequest::INTEGRATION_PENDING;
+    $intBadge = match(true) {
+        $order->isAcknowledgedBySubsystem()                                                => 'bg-success-subtle text-success border-success-subtle',
+        $integrationStatus === \App\Models\PharmacyOrderRequest::INTEGRATION_FAILED        => 'bg-danger-subtle text-danger border-danger-subtle',
+        $order->requiresManualVerificationBeforeRetry()                                    => 'bg-warning-subtle text-warning-emphasis border-warning-subtle',
+        $integrationStatus === \App\Models\PharmacyOrderRequest::INTEGRATION_SENDING       => 'bg-info-subtle text-info-emphasis border-info-subtle',
+        default                                                                            => 'bg-secondary-subtle text-secondary border-secondary-subtle',
     };
 
     $isCancelled = $displayStatus === 'Cancelled';
@@ -99,15 +101,19 @@
 </div>
 
 <div class="row g-4 mb-4">
-    <div class="col-12">
+    <div class="col-lg-6">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-header bg-white py-3">
-                <h6 class="fw-bold mb-0"><i class="bi bi-info-circle me-2 text-primary"></i>1. Order Request &amp; Integration Details</h6>
+                <h6 class="fw-bold mb-0"><i class="bi bi-info-circle me-2 text-primary"></i>1A. Order Request &amp; Procurement Lifecycle</h6>
             </div>
             <div class="card-body small">
                 <div class="d-flex justify-content-between py-2 border-bottom">
                     <span class="text-muted">Order Reference Number</span>
                     <span class="font-monospace fw-bold">{{ $order->order_reference }}</span>
+                </div>
+                <div class="d-flex justify-content-between py-2 border-bottom">
+                    <span class="text-muted">Requesting Department</span>
+                    <span class="fw-semibold">{{ $order->requesting_department }}</span>
                 </div>
                 <div class="d-flex justify-content-between py-2 border-bottom">
                     <span class="text-muted">Priority</span>
@@ -118,19 +124,9 @@
                     <span class="font-monospace">{{ $order->request_date?->format('M d, Y h:i:s A') }}</span>
                 </div>
                 <div class="d-flex justify-content-between py-2 border-bottom">
-                    <span class="text-muted">Current Order Status</span>
+                    <span class="text-muted">Procurement / Approval Status</span>
                     <span class="badge border {{ $stBadge }}">{{ $displayStatus }}</span>
                 </div>
-                <div class="d-flex justify-content-between py-2 border-bottom">
-                    <span class="text-muted">Subsystem Integration Status</span>
-                    <span class="font-monospace">{{ $order->integration_status ?? 'Pending Subsystem Integration' }}</span>
-                </div>
-                @if($order->external_order_reference)
-                    <div class="d-flex justify-content-between py-2 border-bottom">
-                        <span class="text-muted">External Subsystem Ref</span>
-                        <span class="font-monospace fw-bold text-success">{{ $order->external_order_reference }}</span>
-                    </div>
-                @endif
                 @if($order->approved_by_name)
                     <div class="d-flex justify-content-between py-2 border-bottom">
                         <span class="text-muted">Processed / Approved By (Subsystem)</span>
@@ -140,6 +136,12 @@
                                 <span class="text-muted fw-normal">({{ $order->approved_at->format('M d, Y h:i A') }})</span>
                             @endif
                         </span>
+                    </div>
+                @endif
+                @if($order->reason)
+                    <div class="pt-2">
+                        <div class="text-muted mb-1">Purpose / Reason:</div>
+                        <div class="p-2 bg-light border rounded">{{ $order->reason }}</div>
                     </div>
                 @endif
                 @if($order->approval_notes)
@@ -159,6 +161,117 @@
                         <div class="text-danger fw-semibold mb-1">Cancellation Reason:</div>
                         <div class="p-2 bg-danger-subtle text-danger border border-danger-subtle rounded">{{ $order->cancellation_reason }}</div>
                     </div>
+                @endif
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h6 class="fw-bold mb-0"><i class="bi bi-cloud-arrow-up me-2 text-info"></i>1B. Outbound API Integration Tracking</h6>
+                <span class="badge border {{ $intBadge }}">{{ $integrationStatus }}</span>
+            </div>
+            <div class="card-body small">
+                <div class="d-flex justify-content-between py-2 border-bottom">
+                    <span class="text-muted">PMS Request ID</span>
+                    <span class="font-monospace fw-semibold">#{{ $order->id }}</span>
+                </div>
+                <div class="d-flex justify-content-between py-2 border-bottom">
+                    <span class="text-muted">Idempotency Key</span>
+                    <span class="font-monospace">{{ $order->idempotency_key ?? 'Assigned upon submission' }}</span>
+                </div>
+                <div class="d-flex justify-content-between py-2 border-bottom">
+                    <span class="text-muted">Transmission Attempts</span>
+                    <span class="font-monospace fw-semibold">{{ (int) $order->integration_attempts }}</span>
+                </div>
+                <div class="d-flex justify-content-between py-2 border-bottom">
+                    <span class="text-muted">Last Attempt At</span>
+                    <span class="font-monospace">{{ $order->last_integration_attempt_at?->format('M d, Y h:i:s A') ?? '—' }}</span>
+                </div>
+                <div class="d-flex justify-content-between py-2 border-bottom">
+                    <span class="text-muted">API Acknowledged At</span>
+                    <span class="font-monospace">{{ $order->integration_acknowledged_at?->format('M d, Y h:i:s A') ?? '—' }}</span>
+                </div>
+                <div class="d-flex justify-content-between py-2 border-bottom">
+                    <span class="text-muted">Last HTTP Status</span>
+                    <span class="font-monospace">{{ $order->last_integration_http_status ?? '—' }}</span>
+                </div>
+                @if($order->external_requisition_number)
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-muted">Receiver Requisition No.</span>
+                        <span class="font-monospace fw-bold text-primary">{{ $order->external_requisition_number }}</span>
+                    </div>
+                @endif
+                @if($order->external_subsystem_status)
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-muted">Receiver API Status</span>
+                        <span class="font-monospace fw-semibold">
+                            {{ $order->external_status_label }}
+                            <span class="text-muted fw-normal">({{ $order->external_subsystem_status }})</span>
+                        </span>
+                    </div>
+                @endif
+                @if($order->external_status_synced_at)
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-muted">Last Status Poll Sync</span>
+                        <span class="font-monospace">{{ $order->external_status_synced_at->format('M d, Y h:i:s A') }}</span>
+                    </div>
+                @endif
+                @if($order->external_acknowledged_at)
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-muted">Receiver Completion Tracked</span>
+                        <span class="font-monospace text-success">{{ $order->external_acknowledged_at->format('M d, Y h:i:s A') }}</span>
+                    </div>
+                @endif
+                @if($order->external_order_reference)
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-muted">External Subsystem Ref</span>
+                        <span class="font-monospace fw-bold text-success">{{ $order->external_order_reference }}</span>
+                    </div>
+                @endif
+                <div class="text-muted mt-2" style="font-size: 0.78rem;">
+                    <i class="bi bi-shield-check me-1 text-primary"></i>
+                    API acknowledgment and receiver-side completion tracking never auto-create receiving records or post PMS inventory. Complete physical delivery receiving separately once items are issued and delivered.
+                </div>
+
+                @if($order->integration_error)
+                    <div class="pt-2">
+                        <div class="text-danger fw-semibold mb-1">Integration Notice / Error:</div>
+                        <div class="p-2 bg-danger-subtle text-danger border border-danger-subtle rounded">{{ $order->integration_error }}</div>
+                    </div>
+                @endif
+
+                @if(($canSubmit ?? false) && $order->isTransmissionStale())
+                    <form method="POST" action="{{ route('pharmacy.orders.recover-stale', $order) }}" class="mt-3">
+                        @csrf
+                        <button type="submit" class="btn btn-sm btn-warning fw-semibold">
+                            <i class="bi bi-exclamation-triangle me-1"></i> Recover Stale Transmission (No Auto-Resend)
+                        </button>
+                    </form>
+                @elseif(($canSubmit ?? false) && $order->canRetryTransmission())
+                    <form method="POST" action="{{ route('pharmacy.orders.retry-transmission', $order) }}" class="mt-3">
+                        @csrf
+                        @if($order->requiresManualVerificationBeforeRetry())
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" value="1" id="confirmStaleVerification" name="confirm_stale_verification" required>
+                                <label class="form-check-label text-warning-emphasis" for="confirmStaleVerification">
+                                    I verified whether PMS Request #{{ $order->id }} already reached the receiving subsystem and want to retry using the same Idempotency Key.
+                                </label>
+                            </div>
+                        @endif
+                        <button type="submit" class="btn btn-sm btn-outline-primary fw-semibold">
+                            <i class="bi bi-arrow-repeat me-1"></i> Retry Outbound Transmission
+                        </button>
+                    </form>
+                @endif
+                @if(($canSubmit ?? false) && $order->external_requisition_number && ($pollingEnabled ?? false))
+                    <form method="POST" action="{{ route('pharmacy.orders.sync-status', $order) }}" class="mt-3">
+                        @csrf
+                        <button type="submit" class="btn btn-sm btn-outline-info fw-semibold">
+                            <i class="bi bi-arrow-clockwise me-1"></i> Sync Status from Receiver
+                        </button>
+                    </form>
                 @endif
             </div>
         </div>
@@ -189,9 +302,19 @@
                 </thead>
                 <tbody>
                     @foreach($order->items as $idx => $item)
+                        @php
+                            $mappedSku = ($catalogMappings ?? collect())->get($item->pharmacy_product_id)?->receiver_sku;
+                        @endphp
                         <tr>
                             <td class="ps-3">{{ $idx + 1 }}</td>
-                            <td class="font-monospace fw-semibold">{{ $item->medicine_code ?? 'SUP' }}</td>
+                            <td class="font-monospace fw-semibold">
+                                {{ $item->medicine_code ?? '—' }}
+                                @if($mappedSku && $mappedSku !== $item->medicine_code)
+                                    <div class="small fw-normal text-primary" style="font-size: 0.72rem;" title="Explicitly mapped external receiver catalog SKU">
+                                        Receiver SKU: {{ $mappedSku }}
+                                    </div>
+                                @endif
+                            </td>
                             <td class="fw-bold">{{ $item->product_name }}</td>
                             <td>{{ $item->dosage_form }} {{ $item->strength }}</td>
                             <td class="text-center font-monospace">{{ $item->current_stock }}</td>

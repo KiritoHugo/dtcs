@@ -26,7 +26,7 @@ class ReportService
      */
     public const ROLE_ACCESS = [
         'laboratory'  => ['super_admin', 'admin', 'doctor', 'med-tech'],
-        'radiology'   => ['super_admin', 'admin', 'doctor', 'rad-tech', 'radiologist'],
+        'radiology'   => ['super_admin', 'admin', 'doctor', 'radiology'],
         'pharmacy'    => ['super_admin', 'admin', 'doctor', 'pharmacist'],
         'surgery'     => ['super_admin', 'admin', 'or-coordinator'],
         'diet'        => ['super_admin', 'admin', 'dietitian'],

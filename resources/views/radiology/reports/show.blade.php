@@ -36,7 +36,7 @@
                         <dd class="col-7">{{ $radiologyReport->radiologyRequest->doctor?->name ?? 'N/A' }}</dd>
                     @endif
                     
-                    <dt class="col-5 text-muted">Radiologist</dt>
+                    <dt class="col-5 text-muted">Report Author</dt>
                     <dd class="col-7">{{ $radiologyReport->radiologist?->name ?? 'Unassigned' }}</dd>
                     
                     <dt class="col-5 text-muted">Created Date</dt>
@@ -64,31 +64,37 @@
         <div class="card">
             <div class="card-header bg-light"><i class="bi bi-gear me-2"></i>Actions</div>
             <div class="card-body d-flex flex-column gap-2">
-                @if($radiologyReport->status === 'Draft' && auth()->user()->hasRole('radiologist'))
-                    <form method="POST" action="{{ route('radiology.reports.approve', $radiologyReport) }}">
-                        @csrf @method('PATCH')
-                        <button type="submit" class="btn btn-success w-100"><i class="bi bi-check2-square me-2"></i>Approve Report</button>
-                    </form>
-                    <button type="button" class="btn btn-outline-warning w-100" data-bs-toggle="modal" data-bs-target="#returnReportModal"><i class="bi bi-arrow-return-left me-2"></i>Return for Correction</button>
+                @if($radiologyReport->status === 'Draft')
+                    @can('approve', $radiologyReport)
+                        <form method="POST" action="{{ route('radiology.reports.approve', $radiologyReport) }}">
+                            @csrf @method('PATCH')
+                            <button type="submit" class="btn btn-success w-100"><i class="bi bi-check2-square me-2"></i>Approve Report</button>
+                        </form>
+                    @endcan
+                    @can('returnForCorrection', $radiologyReport)
+                        <button type="button" class="btn btn-outline-warning w-100" data-bs-toggle="modal" data-bs-target="#returnReportModal"><i class="bi bi-arrow-return-left me-2"></i>Return for Correction</button>
+                    @endcan
                 @endif
 
-                @if($radiologyReport->status === 'Approved' && auth()->user()->hasRole('radiologist'))
-                    <form method="POST" action="{{ route('radiology.reports.release', $radiologyReport) }}">
-                        @csrf @method('PATCH')
-                        <button type="submit" class="btn btn-primary w-100"><i class="bi bi-send-check me-2"></i>Release Report</button>
-                    </form>
+                @if($radiologyReport->status === 'Approved')
+                    @can('release', $radiologyReport)
+                        <form method="POST" action="{{ route('radiology.reports.release', $radiologyReport) }}">
+                            @csrf @method('PATCH')
+                            <button type="submit" class="btn btn-primary w-100"><i class="bi bi-send-check me-2"></i>Release Report</button>
+                        </form>
+                    @endcan
                 @endif
 
-                @if($radiologyReport->status === 'Draft' && (auth()->user()->hasAnyRole(['admin', 'super_admin', 'radiologist']) || (auth()->user()->hasRole('rad-tech') && auth()->user()->hasPermission('ris.reports.prepare'))))
+                @can('update', $radiologyReport)
                     <a href="{{ route('radiology.reports.edit', $radiologyReport) }}" class="btn btn-outline-primary w-100"><i class="bi bi-pencil me-2"></i>Edit Report Findings</a>
-                @endif
+                @endcan
 
-                @if($radiologyReport->status === 'Draft' && (auth()->user()->hasRole('radiologist') || auth()->user()->hasAnyRole(['admin', 'super_admin'])))
+                @can('delete', $radiologyReport)
                     <form method="POST" action="{{ route('radiology.reports.destroy', $radiologyReport) }}" onsubmit="return confirm('Are you sure you want to delete this draft report?');">
                         @csrf @method('DELETE')
                         <button type="submit" class="btn btn-outline-danger w-100"><i class="bi bi-trash me-2"></i>Delete Report</button>
                     </form>
-                @endif
+                @endcan
 
                 <a href="{{ route('radiology.reports.print', $radiologyReport) }}" target="_blank" class="btn btn-outline-info w-100"><i class="bi bi-printer me-2"></i>Print Diagnostic Report</a>
                 <a href="{{ route('radiology.reports.index') }}" class="btn btn-outline-secondary w-100"><i class="bi bi-chevron-left me-2"></i>Back to Reports</a>
@@ -115,6 +121,26 @@
                 </div>
             </div>
         @endif
+        {{-- Clinical Indication & Technique --}}
+        @if($radiologyReport->radiologyRequest?->clinical_information || $radiologyReport->technique)
+            <div class="card mb-3">
+                <div class="card-body">
+                    @if($radiologyReport->radiologyRequest?->clinical_information)
+                        <div class="{{ $radiologyReport->technique ? 'mb-3' : '' }}">
+                            <h6 class="fw-bold text-secondary mb-1"><i class="bi bi-clipboard2-pulse me-2"></i>Clinical Indication</h6>
+                            <div class="p-2 bg-light rounded text-dark small text-break" style="white-space: pre-line;">{{ $radiologyReport->radiologyRequest->clinical_information }}</div>
+                        </div>
+                    @endif
+                    @if($radiologyReport->technique)
+                        <div>
+                            <h6 class="fw-bold text-secondary mb-1"><i class="bi bi-sliders me-2"></i>Imaging Technique</h6>
+                            <div class="p-2 bg-light rounded text-dark small text-break" style="white-space: pre-line;">{{ $radiologyReport->technique }}</div>
+                        </div>
+                    @endif
+                </div>
+            </div>
+        @endif
+
         {{-- Findings card --}}
         <div class="card mb-3 border-start border-primary border-4">
             <div class="card-body">
@@ -135,13 +161,41 @@
             </div>
         </div>
 
-        {{-- Recommendations (optional) --}}
-        @if($radiologyReport->recommendations)
-            <div class="card border-start border-secondary border-4">
+        {{-- Recommendations (optional; hide internal correction notes from Doctors) --}}
+        @php
+            $displayRecommendations = ($canViewAuditHistory ?? false)
+                ? $radiologyReport->recommendations
+                : $radiologyReport->clinicalRecommendations();
+        @endphp
+        @if($displayRecommendations)
+            <div class="card border-start border-secondary border-4 mb-3">
                 <div class="card-body">
-                    <h5 class="card-title fw-bold text-dark mb-3"><i class="bi bi-journal-medical text-secondary me-2"></i>Recommendations & Notes</h5>
+                    <h5 class="card-title fw-bold text-dark mb-3"><i class="bi bi-journal-medical text-secondary me-2"></i>Recommendations &amp; Notes</h5>
                     <div class="p-3 bg-light rounded text-secondary fs-6 text-break" style="white-space: pre-line; line-height: 1.5;">
-                        {{ $radiologyReport->recommendations }}
+                        {{ $displayRecommendations }}
+                    </div>
+                </div>
+            </div>
+        @endif
+
+        {{-- Chronological Report Audit Trail (Internal RIS / Admin Oversight Only) --}}
+        @if(($canViewAuditHistory ?? false) && isset($reportHistory) && $reportHistory->isNotEmpty())
+            <div class="card shadow-sm">
+                <div class="card-header bg-white py-2 fw-semibold small text-dark">
+                    <i class="bi bi-clock-history text-info me-2"></i>Report Audit History
+                </div>
+                <div class="card-body p-0">
+                    <div class="list-group list-group-flush small">
+                        @foreach($reportHistory as $entry)
+                            <div class="list-group-item py-2 px-3">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="fw-semibold text-dark">{{ $entry->action }}</span>
+                                    <span class="text-muted" style="font-size: 0.75rem;">{{ $entry->logged_at?->format('M d, Y H:i') }}</span>
+                                </div>
+                                <div class="text-muted">{{ $entry->description }}</div>
+                                <div class="text-secondary" style="font-size: 0.74rem;"><i class="bi bi-person me-1"></i>{{ $entry->user?->name ?? 'System' }}</div>
+                            </div>
+                        @endforeach
                     </div>
                 </div>
             </div>
@@ -149,7 +203,7 @@
     </div>
 </div>
 
-@if($radiologyReport->status === 'Draft' && auth()->user()->hasRole('radiologist'))
+@if($radiologyReport->status === 'Draft' && auth()->user()->can('returnForCorrection', $radiologyReport))
 <div class="modal fade" id="returnReportModal" tabindex="-1" aria-labelledby="returnReportModalLabel" aria-hidden="true">
     <div class="modal-dialog">
         <form method="POST" action="{{ route('radiology.reports.return', $radiologyReport) }}" class="modal-content">
@@ -159,7 +213,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <p class="small text-muted mb-3">Provide clinical notes and specific correction instructions for the radiology technologist / preparer.</p>
+                <p class="small text-muted mb-3">Record mandatory correction notes explaining what must be revised before report approval.</p>
                 <div class="mb-3">
                     <label for="correction_notes" class="form-label fw-semibold">Correction Notes <span class="text-danger">*</span></label>
                     <textarea class="form-control" id="correction_notes" name="correction_notes" rows="3" required placeholder="Specify what needs to be revised or corrected..."></textarea>
