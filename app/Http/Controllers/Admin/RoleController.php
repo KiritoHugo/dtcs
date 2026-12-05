@@ -62,23 +62,30 @@ class RoleController extends Controller
             'reason'        => ['nullable', 'string', 'max:500'],
         ]);
 
+        $previousSlugs = $role->permissions()->orderBy('slug')->pluck('slug')->all();
         $permissionIds = $validated['permissions'] ?? [];
         $role->permissions()->sync($permissionIds);
+        $newSlugs = $role->permissions()->orderBy('slug')->pluck('slug')->all();
 
         \App\Models\ActivityLog::create([
-            'user_id'     => \Illuminate\Support\Facades\Auth::id(),
-            'action'      => 'Role Permissions Updated',
-            'module'      => \App\Models\ActivityLog::MODULE_SECURITY,
-            'description' => sprintf(
+            'user_id'           => \Illuminate\Support\Facades\Auth::id(),
+            'action'            => 'Role Permissions Updated',
+            'module'            => \App\Models\ActivityLog::MODULE_SECURITY,
+            'activity_category' => 'Roles & Permissions',
+            'description'       => sprintf(
                 'Super Admin updated permissions for role [%s] (%d permissions assigned). Reason: %s',
                 $role->name,
                 count($permissionIds),
                 $validated['reason'] ?? 'Super Admin permission governance'
             ),
-            'severity'    => \App\Models\ActivityLog::SEVERITY_WARNING,
-            'result'      => \App\Models\ActivityLog::RESULT_SUCCESS,
-            'ip_address'  => $request->ip(),
-            'logged_at'   => now(),
+            'previous_value'    => ['role' => $role->slug, 'permissions' => $previousSlugs],
+            'new_value'         => ['role' => $role->slug, 'permissions' => $newSlugs],
+            'loggable_type'     => Role::class,
+            'loggable_id'       => $role->id,
+            'severity'          => \App\Models\ActivityLog::SEVERITY_WARNING,
+            'result'            => \App\Models\ActivityLog::RESULT_SUCCESS,
+            'ip_address'        => $request->ip(),
+            'logged_at'         => now(),
         ]);
 
         return back()->with('success', "Permissions for role [{$role->name}] updated successfully.");

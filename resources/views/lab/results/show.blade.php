@@ -260,9 +260,12 @@
                     <i class="bi bi-pencil-square me-1"></i>Correct Released Result
                 </button>
             @endif
-            <a href="{{ route('lab.results.print', $labResult) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-dark">
-                <i class="bi bi-printer me-1"></i>Print Laboratory Report
-            </a>
+            @include('partials._secure_export_actions', [
+                'resourceType' => 'lab_result',
+                'resourceId'   => $labResult->id,
+                'label'        => 'Laboratory Result — ' . ($labRequest?->request_no ?? ('Result #' . $labResult->id)),
+                'printLabel'   => 'Print Laboratory Report',
+            ])
         </div>
     </div>
 

@@ -88,8 +88,16 @@ class DashboardController extends Controller
         $totalPendingClinical   = $lisPending + $risPending + $pmsPending + $sorsPending + $dnmsPending;
         $totalCompletedClinical = $lisCompleted + $risCompleted + $pmsCompleted + $sorsCompleted + $dnmsCompleted;
 
-        // ── 3. System / Security Alerts ──
+        // ── 3. Operational & Account Alerts + Pending SORS Approvals ──
         $systemAlerts = $this->buildAdminAlerts();
+        $pendingSorsApprovalsCount = Schema::hasColumn('surgery_schedules', 'approval_status')
+            ? SurgerySchedule::whereNotIn('status', ['Completed', 'Cancelled', 'Postponed'])
+                ->where(function ($q) {
+                    $q->where('approval_status', 'Pending Approval')
+                      ->orWhereNull('approval_status');
+                })
+                ->count()
+            : 0;
 
         $stats = [
             'total_users'                 => User::count(),
@@ -98,9 +106,12 @@ class DashboardController extends Controller
             'pending_admin_tasks'         => $unassignedUsersCount + $inactiveUsersCount,
             'pending_clinical_requests'   => $totalPendingClinical,
             'completed_clinical_requests' => $totalCompletedClinical,
+            'pending_sors_approvals'      => $pendingSorsApprovalsCount,
             'operational_alerts'          => $systemAlerts->count(),
             'system_alerts_count'         => $failedUsersCount + $inactiveUsersCount + $unassignedUsersCount,
-            'today_activity_count'        => ActivityLog::whereDate('created_at', $todayStr)->count(),
+            'today_activity_count'        => ActivityLog::whereDate('created_at', $todayStr)
+                                                ->where(fn($q) => $q->whereNull('module')->orWhereNotIn('module', ActivityLog::SUPER_ADMIN_MODULES))
+                                                ->count(),
             'inactive_users'              => $inactiveUsersCount,
             'locked_accounts'             => $lockedAccountsCount,
             'unassigned_users'            => $unassignedUsersCount,
@@ -120,10 +131,12 @@ class DashboardController extends Controller
         // ── 6. Recent Patients Overview ──
         $recentPatients = Patient::latest('id')->take(5)->get();
 
-        // ── 7. System Activity (7 days) ──
+        // ── 7. Operational Activity (7 days — excludes Super Admin platform vault modules) ──
         $adminActivity7d = collect(range(6, 0))->map(fn($d) => [
             'date'  => now()->subDays($d)->format('M d'),
-            'count' => ActivityLog::whereDate('created_at', now()->subDays($d)->toDateString())->count(),
+            'count' => ActivityLog::whereDate('created_at', now()->subDays($d)->toDateString())
+                ->where(fn($q) => $q->whereNull('module')->orWhereNotIn('module', ActivityLog::SUPER_ADMIN_MODULES))
+                ->count(),
         ]);
 
         // ── 8. Monthly Service Request Trend (6m & 12m) ──

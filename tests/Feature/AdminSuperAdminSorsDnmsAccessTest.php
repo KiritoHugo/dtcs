@@ -434,11 +434,10 @@ class AdminSuperAdminSorsDnmsAccessTest extends TestCase
         $response = $this->actingAs($this->superAdmin)->get(route('super-admin.dashboard'));
         $response->assertOk();
 
-        $response->assertSeeText('SUBSYSTEM MONITORING');
-        $response->assertSeeText('SORS Monitoring');
-        $response->assertSeeText('DNMS Monitoring');
-        $response->assertSee(route('surgery.dashboard'), false);
-        $response->assertSee(route('diet.dashboard'), false);
+        $response->assertSeeText('SYSTEM MONITORING');
+        $response->assertSeeText('Subsystem Health Monitoring');
+        $response->assertSee(route('super-admin.monitoring.subsystems'), false);
+        $response->assertDontSee(route('admin.sors-approvals.index'), false);
     }
 
     public function test_super_admin_has_read_only_sors_monitoring_and_cannot_approve_or_mutate(): void

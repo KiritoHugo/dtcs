@@ -149,22 +149,25 @@
                                 </td>
                                 <td class="pe-3 text-end">
                                     @if(!$st->trashed())
-                                        @if($st->isLockedOut())
-                                            <button type="button" class="btn btn-sm btn-outline-warning py-0 px-2 me-1"
-                                                    data-bs-toggle="modal" data-bs-target="#unlockModal-{{ $st->id }}">
-                                                Unlock
-                                            </button>
-                                        @endif
-
-                                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 me-1"
-                                                data-bs-toggle="modal" data-bs-target="#statusModal-{{ $st->id }}">
-                                            {{ $st->is_active ? 'Deactivate' : 'Activate' }}
-                                        </button>
-
-                                        <button type="button" class="btn btn-sm btn-outline-info py-0 px-2"
-                                                data-bs-toggle="modal" data-bs-target="#resetModal-{{ $st->id }}">
-                                            Reset PW
-                                        </button>
+                                        <x-kebab-menu label="Actions for {{ $st->name }}">
+                                            @if($st->isLockedOut())
+                                                <li>
+                                                    <button type="button" class="dropdown-item text-warning" data-bs-toggle="modal" data-bs-target="#unlockModal-{{ $st->id }}">
+                                                        <i class="bi bi-unlock"></i> Unlock Account
+                                                    </button>
+                                                </li>
+                                            @endif
+                                            <li>
+                                                <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#statusModal-{{ $st->id }}">
+                                                    <i class="bi {{ $st->is_active ? 'bi-pause-circle text-warning' : 'bi-play-circle text-success' }}"></i> {{ $st->is_active ? 'Deactivate' : 'Activate' }}
+                                                </button>
+                                            </li>
+                                            <li>
+                                                <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#resetModal-{{ $st->id }}">
+                                                    <i class="bi bi-key text-info"></i> Reset Password
+                                                </button>
+                                            </li>
+                                        </x-kebab-menu>
                                     @else
                                         <span class="text-muted small">Archived</span>
                                     @endif

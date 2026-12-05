@@ -9,6 +9,7 @@ use App\Models\OtpVerification;
 use App\Models\Patient;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Export\PrintPasswordService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -48,7 +49,7 @@ class UserManagementController extends Controller
         $department = $request->query('department');
         $search     = trim((string) $request->query('search', ''));
 
-        $query = User::with('roles');
+        $query = User::with(['roles', 'printPasswordResetBy']);
 
         if ($status === 'archived') {
             $query->onlyTrashed();
@@ -104,136 +105,19 @@ class UserManagementController extends Controller
     }
 
     /**
-     * Show the form for creating a new user account across any supported role.
+     * User account creation is removed from Super Admin; personnel onboarding belongs to Admin workflows.
      */
-    public function create(Request $request): View
+    public function create(Request $request): never
     {
-        $selectedRole = $request->query('role', 'admin');
-        $roles        = Role::whereIn('slug', array_keys(self::SUPPORTED_ROLES))->get();
-        $departments  = User::distinct()->whereNotNull('department')->pluck('department')->filter()->sort()->values();
-
-        // Candidates for patient linking (existing patients without a portal account)
-        $unlinkedPatients = Patient::whereNull('user_id')
-            ->orderBy('last_name')
-            ->orderBy('first_name')
-            ->take(50)
-            ->get();
-
-        return view('super_admin.users.create', compact('roles', 'departments', 'selectedRole', 'unlinkedPatients'));
+        abort(403, 'User account creation is restricted to Hospital Administration onboarding workflows.');
     }
 
     /**
-     * Store a newly created user account for any supported role.
+     * Direct user creation endpoint is disabled for Super Admin.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): never
     {
-        $validated = $request->validate([
-            'role_slug'             => ['required', 'string', 'in:' . implode(',', array_keys(self::SUPPORTED_ROLES))],
-            'name'                  => ['required', 'string', 'max:255'],
-            'email'                 => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-            'employee_id'           => ['nullable', 'string', 'max:50', 'unique:users,employee_id'],
-            'department'            => ['nullable', 'string', 'max:100'],
-            'phone'                 => ['nullable', 'string', 'max:30'],
-            'password_mode'         => ['required', 'in:invite,manual'],
-            'password'              => ['required_if:password_mode,manual', 'nullable', 'string', 'min:8'],
-            'patient_link_mode'     => ['nullable', 'in:none,existing,new'],
-            'patient_id'            => ['nullable', 'exists:patients,id'],
-            'patient_dob'           => ['nullable', 'date'],
-            'patient_gender'        => ['nullable', 'in:male,female,other'],
-            'reason'                => ['required', 'string', 'min:5', 'max:500'],
-        ]);
-
-        $role = Role::where('slug', $validated['role_slug'])->firstOrFail();
-
-        $user = DB::transaction(function () use ($validated, $role) {
-            $isManual = ($validated['password_mode'] === 'manual');
-            $rawSecret = $isManual ? $validated['password'] : Str::random(32);
-
-            $department = $validated['department'] ?? null;
-            if (empty($department)) {
-                $department = match ($validated['role_slug']) {
-                    'super_admin'    => 'Master System Governance',
-                    'admin'          => 'Hospital Administration',
-                    'doctor'         => 'Clinical Medicine',
-                    'med-tech'       => 'Laboratory',
-                    'radiology'      => 'Radiology',
-                    'rad-tech'       => 'Radiology',
-                    'radiologist'    => 'Radiology',
-                    'pharmacist'     => 'Pharmacy',
-                    'dietitian'      => 'Nutrition & Dietetics',
-                    'or-coordinator' => 'Surgical Suite',
-                    'patient'        => 'Patient Portal',
-                    default          => 'General Operations',
-                };
-            }
-
-            $user = User::create([
-                'name'              => $validated['name'],
-                'email'             => $validated['email'],
-                'password'          => Hash::make($rawSecret),
-                'employee_id'       => $validated['employee_id'] ?? null,
-                'department'        => $department,
-                'phone'             => $validated['phone'] ?? null,
-                'is_active'         => true,
-                'email_verified_at' => now(),
-            ]);
-
-            $user->roles()->sync([$role->id]);
-
-            // Handle Patient Portal Account Linking / Creation
-            if ($validated['role_slug'] === 'patient') {
-                if (!empty($validated['patient_id'])) {
-                    $patient = Patient::findOrFail($validated['patient_id']);
-                    $patient->update(['user_id' => $user->id]);
-                    $user->update(['patient_id' => $patient->id]);
-                } elseif (($validated['patient_link_mode'] ?? '') === 'new') {
-                    $nameParts = explode(' ', $validated['name'], 2);
-                    $firstName = $nameParts[0] ?? $validated['name'];
-                    $lastName  = $nameParts[1] ?? 'Patient';
-
-                    $patient = Patient::create([
-                        'patient_no'    => 'PAT-' . date('Ymd') . '-' . rand(1000, 9999),
-                        'user_id'       => $user->id,
-                        'first_name'    => $firstName,
-                        'last_name'     => $lastName,
-                        'date_of_birth' => $validated['patient_dob'] ?? '1990-01-01',
-                        'gender'        => $validated['patient_gender'] ?? 'other',
-                        'email'         => $validated['email'],
-                        'phone'         => $validated['phone'] ?? null,
-                    ]);
-                    $user->update(['patient_id' => $patient->id]);
-                }
-            }
-
-            // Dispatch password setup notification if invite mode
-            if (!$isManual) {
-                $token = Password::broker()->createToken($user);
-                $user->sendPasswordResetNotification($token);
-            }
-
-            ActivityLog::create([
-                'user_id'     => Auth::id(),
-                'action'      => 'User Account Created',
-                'module'      => ActivityLog::MODULE_SECURITY,
-                'description' => sprintf(
-                    'User account [%s] (ID: %d) with role [%s] provisioned by Super Admin. Password mode: %s. Reason: %s',
-                    $user->email,
-                    $user->id,
-                    $role->name,
-                    $isManual ? 'Manual Initial Password' : 'Email Invitation Dispatched',
-                    $validated['reason']
-                ),
-                'severity'    => in_array($role->slug, ['super_admin', 'admin'], true) ? ActivityLog::SEVERITY_CRITICAL : ActivityLog::SEVERITY_INFO,
-                'result'      => ActivityLog::RESULT_SUCCESS,
-                'ip_address'  => request()->ip(),
-                'logged_at'   => now(),
-            ]);
-
-            return $user;
-        });
-
-        return redirect()->route('super-admin.users.index')
-            ->with('success', "User account [{$user->email}] successfully created with role [{$role->name}].");
+        abort(403, 'User account creation is restricted to Hospital Administration onboarding workflows.');
     }
 
     /**
@@ -241,7 +125,7 @@ class UserManagementController extends Controller
      */
     public function show(User $user): View
     {
-        $user->load(['roles.permissions', 'patient']);
+        $user->load(['roles.permissions', 'patient', 'printPasswordResetBy']);
 
         $clinicalBreakdown = $user->getClinicalRecordsBreakdown();
         $hasClinical       = !empty($clinicalBreakdown);
@@ -263,7 +147,7 @@ class UserManagementController extends Controller
      */
     public function edit(User $user): View
     {
-        $user->load(['roles.permissions', 'patient']);
+        $user->load(['roles.permissions', 'patient', 'printPasswordResetBy']);
         $roles = Role::whereIn('slug', array_keys(self::SUPPORTED_ROLES))->get();
         $departments = User::distinct()->whereNotNull('department')->pluck('department')->filter()->sort()->values();
 
@@ -473,6 +357,79 @@ class UserManagementController extends Controller
         ]);
 
         return back()->with('success', "Active session for [{$user->email}] has been terminated.");
+    }
+
+    /**
+     * Super Admin sets a new per-user Print Password (strictly independent of login password).
+     */
+    public function updatePrintPassword(
+        Request $request,
+        User $user,
+        PrintPasswordService $printPasswordService
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'new_print_password' => [
+                'required',
+                'string',
+                'min:' . PrintPasswordService::MIN_LENGTH,
+                'confirmed',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (strtolower(trim((string) $value)) === User::DEFAULT_PRINT_PASSWORD) {
+                        $fail('The new Print Password cannot be set to the initial default password. Use the Reset to Default action instead.');
+                    }
+                },
+            ],
+            'must_change' => ['nullable', 'boolean'],
+            'reason'      => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $printPasswordService->adminSetPassword(
+            actor: $actor,
+            target: $user,
+            newPassword: (string) $validated['new_print_password'],
+            mustChangeOnNextUse: $request->boolean('must_change'),
+            reason: (string) $validated['reason'],
+            ip: $request->ip()
+        );
+
+        return back()->with(
+            'success',
+            "Print Password updated for [{$user->email}]. Their normal login password was not modified."
+        );
+    }
+
+    /**
+     * Super Admin resets a user's Print Password to the initial default and enforces first-use change.
+     */
+    public function resetPrintPassword(
+        Request $request,
+        User $user,
+        PrintPasswordService $printPasswordService
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'confirm_reset' => ['accepted'],
+            'reason'        => ['required', 'string', 'min:5', 'max:500'],
+        ], [
+            'confirm_reset.accepted' => 'You must confirm resetting the Print Password to the initial default.',
+        ]);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $printPasswordService->adminResetToDefault(
+            actor: $actor,
+            target: $user,
+            reason: (string) $validated['reason'],
+            ip: $request->ip()
+        );
+
+        return back()->with(
+            'success',
+            "Print Password for [{$user->email}] has been reset to the initial default. The user will be required to set a new Print Password on next use."
+        );
     }
 
     /**

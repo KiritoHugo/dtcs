@@ -100,23 +100,16 @@ class RoleDashboardsAnalyticsTest extends TestCase
         $response->assertStatus(200);
         $response->assertViewIs('super_admin.dashboard');
         $response->assertViewHasAll([
+            'dashboard',
             'accountStats',
-            'accountGrowth6m',
-            'accountGrowth12m',
-            'roleDistribution',
-            'statusDistribution',
-            'authAndSecurity7d',
-            'moduleHealth',
-            'recentSecurityEvents',
-            'recentAdminActivities',
         ]);
 
-        $response->assertSee('Total DTCS Accounts');
+        $response->assertSee('Total Registered Accounts');
         $response->assertSee('Active Accounts');
-        $response->assertSee('Inactive Accounts');
-        $response->assertSee('Locked Accounts');
-        $response->assertSee('Total DTCS Modules');
-        $response->assertSee('Security Alerts');
+        $response->assertSee('System Availability');
+        $response->assertSee('Security Events');
+        $response->assertSee('Subsystem Availability');
+        $response->assertSee('Backup Status');
         $accountStats = $response->viewData('accountStats');
         $this->assertGreaterThanOrEqual(1, $accountStats['staff']);
     }

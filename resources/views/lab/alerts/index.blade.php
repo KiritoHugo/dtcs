@@ -144,16 +144,30 @@
                             <td><span class="badge {{ $alert->notification_badge_class }}">{{ $alert->notification_status }}</span></td>
                             <td class="text-nowrap">{{ $alert->detected_at?->format('M d, Y H:i') }}</td>
                             <td class="text-end text-nowrap">
-                                <a href="{{ route('lab.alerts.show', $alert) }}" class="btn btn-sm btn-outline-primary py-0 px-2">View Details</a>
-                                @if($canVerify && $alert->verification_status === 'Pending')
-                                    <form method="POST" action="{{ route('lab.alerts.verify', $alert) }}" class="d-inline">
-                                        @csrf @method('PATCH')
-                                        <button type="submit" class="btn btn-sm btn-primary py-0 px-2" data-confirm="Verify critical result for {{ $alert->alert_no }}?">Verify</button>
-                                    </form>
-                                @endif
-                                @if($canNotify && $alert->notification_status !== 'Acknowledged')
-                                    <a href="{{ route('lab.alerts.show', $alert) }}#notify-panel" class="btn btn-sm btn-outline-danger py-0 px-2">Record Notification</a>
-                                @endif
+                                <x-kebab-menu label="Actions for {{ $alert->alert_no }}">
+                                    <li>
+                                        <a href="{{ route('lab.alerts.show', $alert) }}" class="dropdown-item">
+                                            <i class="bi bi-eye text-primary"></i> View Details
+                                        </a>
+                                    </li>
+                                    @if($canVerify && $alert->verification_status === 'Pending')
+                                        <li>
+                                            <form method="POST" action="{{ route('lab.alerts.verify', $alert) }}">
+                                                @csrf @method('PATCH')
+                                                <button type="submit" class="dropdown-item text-success" data-confirm="Verify critical result for {{ $alert->alert_no }}?">
+                                                    <i class="bi bi-check-circle"></i> Verify Critical Result
+                                                </button>
+                                            </form>
+                                        </li>
+                                    @endif
+                                    @if($canNotify && $alert->notification_status !== 'Acknowledged')
+                                        <li>
+                                            <a href="{{ route('lab.alerts.show', $alert) }}#notify-panel" class="dropdown-item text-danger">
+                                                <i class="bi bi-bell-fill"></i> Record Notification
+                                            </a>
+                                        </li>
+                                    @endif
+                                </x-kebab-menu>
                             </td>
                         </tr>
                     @empty

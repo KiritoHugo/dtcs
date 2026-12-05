@@ -204,9 +204,16 @@
     }
 </style>
 
+@php
+    $lockEnabled = (bool) ($dtcsSystemSettings['session_lock_enabled'] ?? true);
+    $lockMinutes = max(1, (int) ($dtcsSystemSettings['session_lock_minutes'] ?? 3));
+    $lockSeconds = $lockMinutes * 60;
+@endphp
 {{-- ── Hidden Configuration Container for Clean JS Data Binding ── --}}
 <div id="hims-session-lock-config"
     data-locked="{{ session('hims_session_locked') ? '1' : '0' }}"
+    data-lock-enabled="{{ $lockEnabled ? '1' : '0' }}"
+    data-lock-seconds="{{ $lockSeconds }}"
     data-lock-url="{{ route('session.lock') }}"
     data-unlock-url="{{ route('session.unlock') }}"
     data-login-url="{{ route('login') }}"
@@ -289,8 +296,9 @@ document.addEventListener('DOMContentLoaded', function () {
     var loginUrl  = configEl ? configEl.getAttribute('data-login-url') : '';
     var csrfToken = configEl ? configEl.getAttribute('data-csrf-token') : '';
 
-    var INACTIVITY_LIMIT_SEC = 180; // 3 minutes total
-    var WARNING_LIMIT_SEC    = 175; // 2 minutes 55 seconds (triggers 5 seconds before lock)
+    var lockEnabled          = configEl ? configEl.getAttribute('data-lock-enabled') !== '0' : true;
+    var INACTIVITY_LIMIT_SEC = Math.max(60, Number(configEl ? configEl.getAttribute('data-lock-seconds') : 180) || 180);
+    var WARNING_LIMIT_SEC    = Math.max(5, INACTIVITY_LIMIT_SEC - 5);
 
     var lastActivityTime = Date.now();
     var isLocked         = configEl ? configEl.getAttribute('data-locked') === '1' : false;
@@ -379,7 +387,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ── 3. Interval Timer Check (Every 1 Second) ────────────────────────────
     timerInterval = setInterval(function () {
-        if (isLocked) return;
+        if (!lockEnabled || isLocked) return;
 
         var elapsedSec = Math.floor((Date.now() - lastActivityTime) / 1000);
 

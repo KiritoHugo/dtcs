@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>@yield('title', 'Login') — DTCS HIMS</title>
+    <title>@yield('title', 'Login') — {{ $dtcsSystemSettings['title'] ?? 'Diagnostics, Treatment & Clinical Services' }} ({{ $dtcsSystemSettings['abbreviation'] ?? 'DTCS' }})</title>
     <link rel="icon" href="{{ asset('assets/images/brand/favicon.svg') }}" type="image/svg+xml" />
 
     {{-- Fonts --}}
@@ -576,20 +576,30 @@
         <polyline class="ecg-bg-line d3" points="0,25 60,25 80,25 95,8 103,42 111,2 119,48 127,25 160,25 220,25 240,25 255,8 263,42 271,2 279,48 287,25 320,25 380,25 400,25 415,8 423,42 431,2 439,48 447,25 480,25 540,25 560,25 575,8 583,42 591,2 599,48 607,25 640,25 700,25 720,25 735,8 743,42 751,2 759,48 767,25 800,25 860,25 880,25 900,25"/>
     </svg>
 
+    @php
+        $guestAbbr = $dtcsSystemSettings['abbreviation'] ?? 'DTCS';
+        $guestTitle = $dtcsSystemSettings['title'] ?? 'Diagnostics, Treatment & Clinical Services';
+        $guestDesc = $dtcsSystemSettings['description'] ?? 'The hospital information system for Diagnostics, Treatment & Clinical Services.';
+        $guestLogo = $dtcsSystemSettings['logo_path'] ?? null;
+    @endphp
     @hasSection('single_card')
         {{-- ═══ Single centered authentication card ═══ --}}
         <div class="single-auth-card">
             <div class="card-form">
-                {{-- Compact DTCS HIMS Header --}}
+                {{-- Compact System Brand Header --}}
                 <div class="single-auth-brand-header">
-                    <svg class="cb-pulse" viewBox="0 0 38 38" aria-hidden="true" style="width: 2.25rem; height: 2.25rem;">
-                        <rect width="38" height="38" rx="9" fill="#0d4a2e"/>
-                        <polyline points="3,19 9,19 12,12 14,26 17,8 19,30 21,14 23,22 26,19 35,19"
-                            fill="none" stroke="#14C79A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
+                    @if($guestLogo)
+                        <img src="{{ route('branding.logo') }}" alt="{{ $guestAbbr }} Logo" style="width: 2.25rem; height: 2.25rem; object-fit: contain; border-radius: 9px;">
+                    @else
+                        <svg class="cb-pulse" viewBox="0 0 38 38" aria-hidden="true" style="width: 2.25rem; height: 2.25rem;">
+                            <rect width="38" height="38" rx="9" fill="#0d4a2e"/>
+                            <polyline points="3,19 9,19 12,12 14,26 17,8 19,30 21,14 23,22 26,19 35,19"
+                                fill="none" stroke="#14C79A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    @endif
                     <div>
-                        <span style="font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; color: var(--ink); display: block; line-height: 1.2;">DTCS HIMS</span>
-                        <span style="font-family: var(--font-mono); font-size: 0.58rem; color: var(--soft); text-transform: uppercase; letter-spacing: 0.12em;">Diagnostic, Treatment &amp; Clinical Services</span>
+                        <span style="font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; color: var(--ink); display: block; line-height: 1.2;">{{ $guestAbbr }} HIMS</span>
+                        <span style="font-family: var(--font-mono); font-size: 0.58rem; color: var(--soft); text-transform: uppercase; letter-spacing: 0.12em;">{{ $guestTitle }}</span>
                     </div>
                 </div>
 
@@ -621,21 +631,25 @@
 
                 {{-- Top: logo --}}
                 <div class="card-brand-top">
-                    <svg class="cb-pulse" viewBox="0 0 38 38" aria-hidden="true">
-                        <rect width="38" height="38" rx="9" fill="rgba(5,22,15,0.7)"/>
-                        <polyline points="3,19 9,19 12,12 14,26 17,8 19,30 21,14 23,22 26,19 35,19"
-                            fill="none" stroke="#14C79A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
+                    @if($guestLogo)
+                        <img src="{{ route('branding.logo') }}" alt="{{ $guestAbbr }} Logo" style="width: 38px; height: 38px; object-fit: contain; border-radius: 9px; background: rgba(255,255,255,0.92); padding: 3px;">
+                    @else
+                        <svg class="cb-pulse" viewBox="0 0 38 38" aria-hidden="true">
+                            <rect width="38" height="38" rx="9" fill="rgba(5,22,15,0.7)"/>
+                            <polyline points="3,19 9,19 12,12 14,26 17,8 19,30 21,14 23,22 26,19 35,19"
+                                fill="none" stroke="#14C79A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    @endif
                     <div>
-                        <p class="cb-name">DTCS HIMS</p>
-                        <p class="cb-sub">Diagnostic, Treatment &amp; Clinical Services</p>
+                        <p class="cb-name">{{ $guestAbbr }} HIMS</p>
+                        <p class="cb-sub">{{ $guestTitle }}</p>
                     </div>
                 </div>
 
                 {{-- Mid: pitch --}}
                 <div class="card-brand-mid">
                     <h2>One record.<br>Every department.<br><span class="accent">Real time.</span></h2>
-                    <p>The hospital information system for Diagnostic, Treatment &amp; Clinical Services.</p>
+                    <p>{{ $guestDesc }}</p>
                 </div>
             </div>
 
@@ -643,14 +657,18 @@
             <div class="card-form">
                 {{-- Mobile-only Brand Header --}}
                 <div class="mobile-brand">
-                    <svg class="cb-pulse" viewBox="0 0 38 38" aria-hidden="true" style="width: 2rem; height: 2rem;">
-                        <rect width="38" height="38" rx="9" fill="#0d4a2e"/>
-                        <polyline points="3,19 9,19 12,12 14,26 17,8 19,30 21,14 23,22 26,19 35,19"
-                            fill="none" stroke="#14C79A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
+                    @if($guestLogo)
+                        <img src="{{ route('branding.logo') }}" alt="{{ $guestAbbr }} Logo" style="width: 2rem; height: 2rem; object-fit: contain; border-radius: 9px;">
+                    @else
+                        <svg class="cb-pulse" viewBox="0 0 38 38" aria-hidden="true" style="width: 2rem; height: 2rem;">
+                            <rect width="38" height="38" rx="9" fill="#0d4a2e"/>
+                            <polyline points="3,19 9,19 12,12 14,26 17,8 19,30 21,14 23,22 26,19 35,19"
+                                fill="none" stroke="#14C79A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    @endif
                     <div>
-                        <span style="font-family: var(--font-display); font-weight: 700; font-size: 1rem; color: var(--ink); display: block; line-height: 1.2;">DTCS HIMS</span>
-                        <span style="font-family: var(--font-mono); font-size: 0.58rem; color: var(--soft); text-transform: uppercase; letter-spacing: 0.12em;">Diagnostic, Treatment &amp; Clinical Services</span>
+                        <span style="font-family: var(--font-display); font-weight: 700; font-size: 1rem; color: var(--ink); display: block; line-height: 1.2;">{{ $guestAbbr }} HIMS</span>
+                        <span style="font-family: var(--font-mono); font-size: 0.58rem; color: var(--soft); text-transform: uppercase; letter-spacing: 0.12em;">{{ $guestTitle }}</span>
                     </div>
                 </div>
 

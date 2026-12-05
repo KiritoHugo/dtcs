@@ -93,7 +93,6 @@
 </div>
 
 <div class="text-end print-hide">
-    <button onclick="window.print()" class="btn btn-outline-secondary btn-sm"><i class="bi bi-printer me-1"></i>Print Executive Summary</button>
 </div>
 
 @push('styles')<style>@media print { .print-hide, #sidebar, .topbar, nav { display: none !important; } .print-header { display: block !important; } .card { border: none !important; box-shadow: none !important; } }</style>@endpush

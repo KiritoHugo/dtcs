@@ -24,7 +24,18 @@ class AuditLogController extends Controller
      */
     public function index(Request $request): View
     {
-        $query = ActivityLog::with(['user.roles'])
+        $operationalAdminModules = array_values(array_diff(
+            ActivityLog::ADMIN_MODULES,
+            ActivityLog::SUPER_ADMIN_MODULES
+        ));
+
+        $baseScope = ActivityLog::where(function ($q) {
+            $q->whereNull('module')
+              ->orWhereNotIn('module', ActivityLog::SUPER_ADMIN_MODULES);
+        });
+
+        $query = (clone $baseScope)
+            ->with(['user.roles'])
             ->orderBy('created_at', 'desc');
 
         // --- Search by User Name ---
@@ -37,9 +48,13 @@ class AuditLogController extends Controller
             $query->whereHas('user.roles', fn($r) => $r->where('roles.id', $roleId));
         }
 
-        // --- Module Filter ---
+        // --- Module Filter (strictly ignores Super Admin vault modules) ---
         if ($module = $request->input('module')) {
-            $query->where('module', $module);
+            if (in_array($module, ActivityLog::SUPER_ADMIN_MODULES, true)) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->where('module', $module);
+            }
         }
 
         // --- Severity Filter ---
@@ -61,24 +76,23 @@ class AuditLogController extends Controller
 
         $logs = $query->paginate(25)->withQueryString();
 
-        // ── Summary statistics (SQL COUNT — never loads full collections) ──
-        $totalEvents       = ActivityLog::count();
-        $authEvents        = ActivityLog::where('module', ActivityLog::MODULE_AUTH)->count();
-        $clinicalEvents    = ActivityLog::whereIn('module', ActivityLog::CLINICAL_MODULES)->count();
-        $adminSystemEvents = ActivityLog::whereIn('module', ActivityLog::ADMIN_MODULES)->count();
+        // ── Summary statistics (SQL COUNT scoped strictly to operational modules) ──
+        $totalEvents       = (clone $baseScope)->count();
+        $authEvents        = (clone $baseScope)->where('module', ActivityLog::MODULE_AUTH)->count();
+        $clinicalEvents    = (clone $baseScope)->whereIn('module', ActivityLog::CLINICAL_MODULES)->count();
+        $adminSystemEvents = (clone $baseScope)->whereIn('module', $operationalAdminModules)->count();
 
-        // Any events that don't fit the defined categories
+        // Any operational events that don't fit the defined categories
         $uncategorizedEvents = max(0, $totalEvents - $authEvents - $clinicalEvents - $adminSystemEvents);
 
         // ── Dropdown data ──
-        $roles    = Role::orderBy('name')->get();
-        $modules  = ActivityLog::ADMIN_MODULES + ActivityLog::CLINICAL_MODULES;
+        $roles = Role::orderBy('name')->get();
 
-        // Build ordered module list for filter dropdown
+        // Build ordered operational module list for filter dropdown (excludes Super Admin platform modules)
         $moduleOptions = array_merge(
             [ActivityLog::MODULE_AUTH],
             ActivityLog::CLINICAL_MODULES,
-            ActivityLog::ADMIN_MODULES,
+            $operationalAdminModules,
         );
 
         return view('admin.audit-logs.index', compact(
@@ -94,10 +108,15 @@ class AuditLogController extends Controller
     }
 
     /**
-     * Show a single audit log entry in detail.
+     * Show a single operational audit log entry in detail.
+     * Super Admin platform security/vault logs are strictly forbidden here.
      */
     public function show(ActivityLog $auditLog): View
     {
+        if ($auditLog->module !== null && in_array($auditLog->module, ActivityLog::SUPER_ADMIN_MODULES, true)) {
+            abort(403, 'Platform security and governance audit records are restricted to Super Admin Audit Vault.');
+        }
+
         $auditLog->load('user.roles');
 
         return view('admin.audit-logs.show', compact('auditLog'));

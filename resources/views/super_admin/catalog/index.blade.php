@@ -118,15 +118,27 @@
                                     @endif
                                 </td>
                                 <td class="pe-3 text-end">
-                                    @if($svc->status !== 'retired')
-                                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2"
-                                                data-bs-toggle="modal" data-bs-target="#editServiceModal-{{ $svc->id }}">
-                                            Edit
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2"
-                                                data-bs-toggle="modal" data-bs-target="#statusModal-{{ $svc->id }}">
-                                            Status
-                                        </button>
+                                    @php
+                                        $isDiagnosticManagedByAdmin = ($svc->module === 'LIS' && ! auth()->user()?->hasPermission('lis.pricing.manage'))
+                                            || ($svc->module === 'RIS' && ! auth()->user()?->hasPermission('ris.pricing.manage'));
+                                    @endphp
+                                    @if($isDiagnosticManagedByAdmin)
+                                        <span class="badge bg-light text-secondary border" title="LIS/RIS catalog &amp; pricing are operationally managed by Admin">
+                                            <i class="bi bi-lock-fill me-1"></i>Admin Managed
+                                        </span>
+                                    @elseif($svc->status !== 'retired')
+                                        <x-kebab-menu label="Actions for {{ $svc->code }}">
+                                            <li>
+                                                <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#editServiceModal-{{ $svc->id }}">
+                                                    <i class="bi bi-pencil text-secondary"></i> Edit Service
+                                                </button>
+                                            </li>
+                                            <li>
+                                                <button type="button" class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#statusModal-{{ $svc->id }}">
+                                                    <i class="bi bi-sliders"></i> Change Lifecycle Status
+                                                </button>
+                                            </li>
+                                        </x-kebab-menu>
                                     @else
                                         <span class="text-muted small">Locked</span>
                                     @endif
@@ -277,10 +289,16 @@
                                     @endif
                                 </td>
                                 <td class="pe-3 text-end">
-                                    <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2"
-                                            data-bs-toggle="modal" data-bs-target="#editLabTestModal-{{ $test->id }}">
-                                        Lifecycle
-                                    </button>
+                                    @if(auth()->user()?->hasPermission('lis.pricing.manage'))
+                                        <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2"
+                                                data-bs-toggle="modal" data-bs-target="#editLabTestModal-{{ $test->id }}">
+                                            Lifecycle
+                                        </button>
+                                    @else
+                                        <span class="badge bg-light text-secondary border" title="LIS catalog &amp; pricing are operationally managed by Admin">
+                                            <i class="bi bi-lock-fill me-1"></i>Admin Managed
+                                        </span>
+                                    @endif
                                 </td>
                             </tr>
 

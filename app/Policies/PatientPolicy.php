@@ -39,9 +39,14 @@ class PatientPolicy
 
     /**
      * Determine whether the user can delete (archive) a patient record.
+     * Admin and Super Admin access to the Patient Directory is strictly read-only.
      */
     public function delete(User $user, Patient $patient): bool
     {
+        if ($user->hasAnyRole(['admin', 'super_admin'])) {
+            return false;
+        }
+
         return $user->canAccessPatients();
     }
 }

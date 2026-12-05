@@ -1026,29 +1026,27 @@
                             </span>
                         </td>
                         <td class="dnms-cell-nowrap text-end">
-                            <div class="table-actions">
-                                <a href="{{ route('diet.plans.show', $plan) }}"
-                                   class="table-action-btn action-view"
-                                   title="View Diet Plan Details"
-                                   aria-label="View Diet Plan Details">
-                                    <i class="bi bi-eye"></i>
-                                </a>
-                                @can('update', $plan)
-                                    <a href="{{ route('diet.plans.edit', $plan) }}"
-                                       class="table-action-btn action-edit"
-                                       title="Edit / Revise Diet Plan"
-                                       aria-label="Edit / Revise Diet Plan">
-                                        <i class="bi bi-pencil"></i>
+                            <x-kebab-menu label="Actions for {{ $plan->plan_no }}">
+                                <li>
+                                    <a href="{{ route('diet.plans.show', $plan) }}" class="dropdown-item">
+                                        <i class="bi bi-eye text-primary"></i> View Diet Plan Details
                                     </a>
+                                </li>
+                                @can('update', $plan)
+                                    <li>
+                                        <a href="{{ route('diet.plans.edit', $plan) }}" class="dropdown-item">
+                                            <i class="bi bi-pencil text-secondary"></i> Edit / Revise Diet Plan
+                                        </a>
+                                    </li>
                                 @endcan
-                                <a href="{{ route('diet.plans.print', $plan) }}"
-                                   target="_blank"
-                                   class="table-action-btn action-view"
-                                   title="Print Diet Plan"
-                                   aria-label="Print Diet Plan">
-                                    <i class="bi bi-printer"></i>
-                                </a>
-                            </div>
+                                @include('partials._secure_export_menu_items', [
+                                    'resourceType' => 'diet_plan',
+                                    'resourceId'   => $plan->id,
+                                    'label'        => 'Diet Plan — ' . $plan->plan_no,
+                                    'printLabel'   => 'Print Diet Plan',
+                                    'divider'      => true,
+                                ])
+                            </x-kebab-menu>
                         </td>
                     </tr>
                     @empty

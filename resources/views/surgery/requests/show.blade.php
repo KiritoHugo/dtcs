@@ -38,8 +38,15 @@
                         {{ $surgeryRequest->urgency }}
                     </span>
                 </div>
-                <div class="text-muted small">
-                    Req #: <span class="fw-bold text-dark">{{ $surgeryRequest->request_no }}</span>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="text-muted small">
+                        Req #: <span class="fw-bold text-dark">{{ $surgeryRequest->request_no }}</span>
+                    </span>
+                    @include('partials._secure_export_actions', [
+                        'resourceType' => 'surgery_request',
+                        'resourceId'   => $surgeryRequest->id,
+                        'label'        => 'Surgery Request — ' . $surgeryRequest->request_no,
+                    ])
                 </div>
             </div>
 

@@ -86,10 +86,16 @@
                                 </td>
                                 <td class="text-end">
                                     @if(in_array($apt->status, ['Requested', 'Confirmed'], true))
-                                        <form action="{{ route('patient.appointments.cancel', $apt) }}" method="POST" onsubmit="return confirm('Cancel this appointment?');">
-                                            @csrf
-                                            <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
-                                        </form>
+                                        <x-kebab-menu label="Actions for {{ $apt->appointment_no }}">
+                                            <li>
+                                                <form action="{{ route('patient.appointments.cancel', $apt) }}" method="POST" onsubmit="return confirm('Cancel this appointment?');">
+                                                    @csrf
+                                                    <button type="submit" class="dropdown-item text-danger">
+                                                        <i class="bi bi-x-circle"></i> Cancel Appointment
+                                                    </button>
+                                                </form>
+                                            </li>
+                                        </x-kebab-menu>
                                     @else
                                         <span class="small text-muted">&mdash;</span>
                                     @endif

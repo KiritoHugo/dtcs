@@ -70,55 +70,35 @@
                     <td><span class="badge bg-{{ $req->priority==='STAT'?'danger':($req->priority==='Urgent'?'warning text-dark':'secondary') }}">{{ $req->priority }}</span></td>
                     <td><span class="badge bg-{{ $req->statusBadge }}">{{ $req->status }}</span></td>
                     <td><small>{{ $req->requested_at->format('M d, Y H:i') }}</small></td>
-                    <td>
-                        @php
-                            $rowActions = [
-                                [
-                                    'type' => 'link',
-                                    'url' => route('lab.requests.show', $req),
-                                    'title' => 'View Request & Specimens',
-                                    'icon' => 'bi-eye',
-                                    'btn_class' => 'action-view',
-                                    'text_class' => 'text-primary'
-                                ],
-                                [
-                                    'type' => 'link',
-                                    'url' => route('lab.requests.print', ['labRequest' => $req]),
-                                    'title' => 'Print Request',
-                                    'icon' => 'bi-printer',
-                                    'btn_class' => 'action-info',
-                                    'text_class' => 'text-info',
-                                    'target' => '_blank'
-                                ],
-                            ];
-                            if (auth()->user()->hasRole('med-tech') && !in_array($req->status, ['Completed', 'Cancelled'], true)) {
-                                $rowActions[] = [
-                                    'type' => 'link',
-                                    'url' => route('lab.requests.show', $req) . '#specimens-section',
-                                    'title' => 'Proceed to Testing',
-                                    'icon' => 'bi-play-circle',
-                                    'btn_class' => 'action-edit',
-                                    'text_class' => 'text-success'
-                                ];
-                            }
-                            if ($req->status === 'Pending' && auth()->user()->hasRole('doctor')) {
-                                $rowActions[] = [
-                                    'type' => 'link',
-                                    'url' => route('lab.requests.edit', $req),
-                                    'title' => 'Edit Request',
-                                    'icon' => 'bi-pencil',
-                                    'btn_class' => 'action-edit',
-                                    'text_class' => 'text-success'
-                                ];
-                            }
-                        @endphp
-                        <div class="table-actions">
-                            @foreach($rowActions as $act)
-                                <a href="{{ $act['url'] }}" class="table-action-btn {{ $act['btn_class'] }}" title="{{ $act['title'] }}" aria-label="{{ $act['title'] }}" @if(!empty($act['target'])) target="{{ $act['target'] }}" @endif>
-                                    <i class="bi {{ $act['icon'] }}"></i>
+                    <td class="text-end">
+                        <x-kebab-menu label="Actions for {{ $req->request_no }}">
+                            <li>
+                                <a href="{{ route('lab.requests.show', $req) }}" class="dropdown-item">
+                                    <i class="bi bi-eye text-primary"></i> View Request &amp; Specimens
                                 </a>
-                            @endforeach
-                        </div>
+                            </li>
+                            @if(auth()->user()->hasRole('med-tech') && !in_array($req->status, ['Completed', 'Cancelled'], true))
+                                <li>
+                                    <a href="{{ route('lab.requests.show', $req) }}#specimens-section" class="dropdown-item text-success">
+                                        <i class="bi bi-play-circle"></i> Proceed to Testing
+                                    </a>
+                                </li>
+                            @endif
+                            @if($req->status === 'Pending' && auth()->user()->hasRole('doctor'))
+                                <li>
+                                    <a href="{{ route('lab.requests.edit', $req) }}" class="dropdown-item">
+                                        <i class="bi bi-pencil text-secondary"></i> Edit Request
+                                    </a>
+                                </li>
+                            @endif
+                            @include('partials._secure_export_menu_items', [
+                                'resourceType' => 'lab_request',
+                                'resourceId'   => $req->id,
+                                'label'        => 'Lab Request — ' . $req->request_no,
+                                'printLabel'   => 'Print Request',
+                                'divider'      => true,
+                            ])
+                        </x-kebab-menu>
                     </td>
                 </tr>
                 @empty

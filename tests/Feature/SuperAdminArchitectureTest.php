@@ -116,30 +116,38 @@ class SuperAdminArchitectureTest extends TestCase
         $response = $this->actingAs($superAdmin)->get(route('super-admin.dashboard'));
         $response->assertStatus(200);
 
-        // Group headings
+        // Group headings (Restructured DTCS Super Admin Sidebar)
         $response->assertSeeText('MAIN');
         $response->assertSeeText('ACCESS & GOVERNANCE');
-        $response->assertSeeText('DEPARTMENTS & SERVICES');
-        $response->assertSeeText('MONITORING & REPORTS');
+        $response->assertSeeText('SYSTEM MONITORING');
+        $response->assertSeeText('MONITORING & AUDIT');
         $response->assertSeeText('SYSTEM & SECURITY');
 
-        // Verified active items
+        // Verified active items (exact 12 items)
         $response->assertSeeText('Dashboard');
         $response->assertSeeText('User Management');
         $response->assertSeeText('Roles & Permissions');
-        $response->assertSeeText('Department Management');
-        $response->assertSeeText('Diagnostic Services Configuration');
-        $response->assertSeeText('Reports & Analytics');
+        $response->assertSeeText('Subsystem Health Monitoring');
+        $response->assertSeeText('System Performance');
+        $response->assertSeeText('Database Monitoring');
+        $response->assertSeeText('Integration Monitoring');
+        $response->assertSeeText('System Analytics');
         $response->assertSeeText('Audit Logs');
         $response->assertSeeText('Security Settings');
         $response->assertSeeText('Backup & Recovery');
         $response->assertSeeText('System Settings');
 
-        // Confirmed removed / unnecessary configuration menus
+        // Confirmed removed / outdated / clinical menus
         $response->assertDontSeeText('Service Catalog & Pricing');
         $response->assertDontSeeText('Clinical Services Configuration');
         $response->assertDontSeeText('Treatment Services Configuration');
-        $response->assertDontSeeText('External Healthcare Integrations');
+        $response->assertDontSeeText('Department Management');
+        $response->assertDontSeeText('Diagnostic Services Configuration');
+        $response->assertDontSeeText('Pharmacy Product Catalog & Pricing');
+        $response->assertDontSeeText('SORS Monitoring');
+        $response->assertDontSeeText('DNMS Monitoring');
+        $response->assertDontSeeText('Prescription Monitoring');
+        $response->assertDontSeeText('Surgery Reports');
         $response->assertDontSee('Integrations</span>', false);
     }
 

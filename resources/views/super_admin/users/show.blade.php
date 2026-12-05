@@ -239,6 +239,106 @@
                 </div>
             </div>
 
+            {{-- Print Password Governance --}}
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                    <h6 class="fw-bold mb-0 text-dark">
+                        <i class="bi bi-printer-fill text-primary me-2"></i>Print Password Governance
+                    </h6>
+                    @if($user->mustChangePrintPassword())
+                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle">Change Required</span>
+                    @elseif($user->hasConfiguredPrintPassword())
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">Configured</span>
+                    @else
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Not Configured</span>
+                    @endif
+                </div>
+                <div class="card-body">
+                    <div class="small text-muted mb-3">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Credential Status:</span>
+                            <strong class="text-dark">
+                                {{ $user->hasConfiguredPrintPassword() ? 'Hashed & Independent of Login' : 'Not Configured' }}
+                            </strong>
+                        </div>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>Last Updated:</span>
+                            <strong class="text-dark">{{ $user->print_password_updated_at ? $user->print_password_updated_at->format('M d, Y H:i') : 'Initial Default' }}</strong>
+                        </div>
+                        <div class="d-flex justify-content-between">
+                            <span>Managed By:</span>
+                            <strong class="text-dark">{{ $user->printPasswordResetBy?->name ?? 'System / Self' }}</strong>
+                        </div>
+                    </div>
+
+                    <p class="extra-small text-muted mb-3">
+                        <i class="bi bi-shield-lock me-1"></i> Plaintext Print Passwords are never stored or viewable. Changes here never affect this user's normal DTCS login password.
+                    </p>
+
+                    @if(!$user->trashed())
+                        <div class="d-grid gap-2 mb-3">
+                            <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#showSetPrintPasswordBox" aria-expanded="false">
+                                <i class="bi bi-key-fill me-1"></i> Set New Print Password
+                            </button>
+                            <button class="btn btn-sm btn-outline-warning" type="button" data-bs-toggle="collapse" data-bs-target="#showResetPrintPasswordBox" aria-expanded="false">
+                                <i class="bi bi-arrow-counterclockwise me-1"></i> Reset Print Password to Default
+                            </button>
+                        </div>
+
+                        <div class="collapse mb-3" id="showSetPrintPasswordBox">
+                            <form method="POST" action="{{ route('super-admin.users.print-password.update', $user) }}" class="p-3 bg-light rounded border" autocomplete="off">
+                                @csrf
+                                <div class="mb-2">
+                                    <label class="form-label small fw-semibold mb-1">New Print Password <span class="text-danger">*</span></label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="password" name="new_print_password" id="showPpNew" class="form-control" minlength="8" required autocomplete="new-password" placeholder="Min 8 characters">
+                                        <button type="button" class="btn btn-outline-secondary" onclick="const i=document.getElementById('showPpNew');i.type=i.type==='password'?'text':'password';">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label small fw-semibold mb-1">Confirm Print Password <span class="text-danger">*</span></label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="password" name="new_print_password_confirmation" id="showPpConfirm" class="form-control" minlength="8" required autocomplete="new-password" placeholder="Confirm password">
+                                        <button type="button" class="btn btn-outline-secondary" onclick="const i=document.getElementById('showPpConfirm');i.type=i.type==='password'?'text':'password';">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="form-check form-switch mb-2">
+                                    <input class="form-check-input" type="checkbox" name="must_change" value="1" id="showPpMustChange">
+                                    <label class="form-check-label extra-small" for="showPpMustChange">Require change on next print/export</label>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label small fw-semibold mb-1">Audit Reason <span class="text-danger">*</span></label>
+                                    <input type="text" name="reason" class="form-control form-control-sm" required minlength="5" maxlength="500" placeholder="Reason for setting Print Password">
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-primary w-100">Save Print Password</button>
+                            </form>
+                        </div>
+
+                        <div class="collapse" id="showResetPrintPasswordBox">
+                            <form method="POST" action="{{ route('super-admin.users.print-password.reset', $user) }}" class="p-3 bg-light rounded border" autocomplete="off">
+                                @csrf
+                                <p class="extra-small text-muted mb-2">
+                                    Restores the initial default Print Password and requires the user to set a new personal Print Password before their next print or export.
+                                </p>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input" type="checkbox" name="confirm_reset" value="1" id="showPpConfirmReset" required>
+                                    <label class="form-check-label extra-small fw-semibold" for="showPpConfirmReset">Confirm reset to initial default</label>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label small fw-semibold mb-1">Audit Reason <span class="text-danger">*</span></label>
+                                    <input type="text" name="reason" class="form-control form-control-sm" required minlength="5" maxlength="500" placeholder="Reason for resetting Print Password">
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-warning w-100">Confirm Reset to Default</button>
+                            </form>
+                        </div>
+                    @endif
+                </div>
+            </div>
+
             {{-- Audit & Login History --}}
             <div class="card border-0 shadow-sm">
                 <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">

@@ -67,7 +67,7 @@
 <div class="alert alert-light border d-flex align-items-center gap-2 small mb-3">
     <i class="bi bi-lock-fill text-primary"></i>
     <div>
-        <strong>Pricing Governance:</strong> Approved service prices are displayed as <strong>read-only</strong> for laboratory personnel. Pricing modifications remain strictly under central DTCS Pricing Administration.
+        <strong>Pricing Governance:</strong> Approved service prices and Stat/Emergency surcharges are displayed as <strong>read-only</strong> for laboratory personnel. Pricing modifications remain strictly under Admin Operational Pricing Administration.
     </div>
 </div>
 
@@ -176,11 +176,22 @@
                                     {{ $avail }}
                                 </span>
                             </td>
-                            <td class="text-end font-monospace fw-semibold">
-                                ₱{{ number_format((float) $test->price, 2) }}
+                            <td class="text-end font-monospace">
+                                <div class="fw-semibold">₱{{ number_format((float) $test->price, 2) }}</div>
+                                @if((float) ($test->stat_surcharge ?? 0) > 0 || (float) ($test->emergency_surcharge ?? 0) > 0)
+                                    <div class="text-muted" style="font-size: 0.7rem;">
+                                        STAT +₱{{ number_format((float) ($test->stat_surcharge ?? 0), 2) }} · EMER +₱{{ number_format((float) ($test->emergency_surcharge ?? 0), 2) }}
+                                    </div>
+                                @endif
                             </td>
                             <td class="text-end">
-                                <a href="{{ route('lab.catalog.show', $test) }}" class="btn btn-sm btn-outline-primary py-0 px-2">Configure</a>
+                                <x-kebab-menu label="Actions for {{ $test->code }}">
+                                    <li>
+                                        <a href="{{ route('lab.catalog.show', $test) }}" class="dropdown-item">
+                                            <i class="bi bi-sliders text-primary"></i> Configure Test
+                                        </a>
+                                    </li>
+                                </x-kebab-menu>
                             </td>
                         </tr>
                     @empty

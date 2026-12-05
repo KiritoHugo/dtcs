@@ -10,7 +10,16 @@
     {{-- Left Column — Info & Stats --}}
     <div class="col-lg-4">
         <div class="card mb-3">
-            <div class="card-header bg-light"><i class="bi bi-info-circle me-2"></i>Report Context</div>
+            <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-info-circle me-2"></i>Report Context</span>
+                @include('partials._secure_export_actions', [
+                    'resourceType' => 'radiology_report',
+                    'resourceId'   => $radiologyReport->id,
+                    'label'        => 'Radiology Report — ' . ($radiologyReport->radiologyRequest?->request_no ?? ('Report #' . $radiologyReport->id)),
+                    'printLabel'   => 'Print Diagnostic Report',
+                    'menuLabel'    => 'Radiology Report Actions',
+                ])
+            </div>
             <div class="card-body">
                 <dl class="row mb-0 small">
                     <dt class="col-5 text-muted">Status</dt>
@@ -96,7 +105,6 @@
                     </form>
                 @endcan
 
-                <a href="{{ route('radiology.reports.print', $radiologyReport) }}" target="_blank" class="btn btn-outline-info w-100"><i class="bi bi-printer me-2"></i>Print Diagnostic Report</a>
                 <a href="{{ route('radiology.reports.index') }}" class="btn btn-outline-secondary w-100"><i class="bi bi-chevron-left me-2"></i>Back to Reports</a>
             </div>
         </div>

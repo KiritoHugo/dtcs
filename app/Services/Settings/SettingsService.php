@@ -183,21 +183,24 @@ class SettingsService
 
                 try {
                     ActivityLog::create([
-                        'user_id'     => $userId,
-                        'action'      => 'Setting Updated',
-                        'module'      => $expectedScope === SettingsRegistry::SCOPE_SUPER_ADMIN
+                        'user_id'           => $userId,
+                        'action'            => 'Setting Updated',
+                        'module'            => $expectedScope === SettingsRegistry::SCOPE_SUPER_ADMIN
                             ? ActivityLog::MODULE_SYSTEM_SETTINGS
                             : ActivityLog::MODULE_HOSPITAL_SETTINGS,
-                        'description' => sprintf(
+                        'activity_category' => 'System Settings',
+                        'description'       => sprintf(
                             'Setting [%s] updated under scope [%s]. Reason: %s',
                             $key,
                             $expectedScope,
                             $reason ?: 'Routine administrative update'
                         ),
-                        'ip_address'  => $ip,
-                        'severity'    => ActivityLog::SEVERITY_INFO,
-                        'result'      => ActivityLog::RESULT_SUCCESS,
-                        'logged_at'   => now(),
+                        'previous_value'    => [$key => $oldValue],
+                        'new_value'         => [$key => $value],
+                        'ip_address'        => $ip,
+                        'severity'          => ActivityLog::SEVERITY_INFO,
+                        'result'            => ActivityLog::RESULT_SUCCESS,
+                        'logged_at'         => now(),
                     ]);
                 } catch (\Throwable $e) {
                     // Ignore audit failure

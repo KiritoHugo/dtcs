@@ -60,6 +60,11 @@
                     <h5 class="mb-0 fw-bold text-dark"><i class="bi bi-calendar3 me-2 text-primary"></i>Consultation Schedule & Queue</h5>
                     <small class="text-muted">Manage patient bookings, doctor queues, and consultation status transitions</small>
                 </div>
+                @include('partials._secure_export_actions', [
+                    'resourceType' => 'appointments',
+                    'label'        => 'Appointments & Clinic Queue',
+                    'filters'      => request()->only(['search', 'status', 'doctor_id', 'date']),
+                ])
             </div>
 
             {{-- Filter Bar --}}
@@ -176,26 +181,21 @@
                                                 ];
                                             @endphp
                                             @if(empty($allowed))
-                                                <span class="small text-muted">No actions</span>
+                                                <span class="small text-muted">—</span>
                                             @else
-                                                <div class="dropdown">
-                                                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">
-                                                        Status
-                                                    </button>
-                                                    <ul class="dropdown-menu dropdown-menu-end">
-                                                        @foreach($allowed as $target)
-                                                            @if(isset($labels[$target]))
-                                                                <li>
-                                                                    <form action="{{ route('admin.appointments.status', $apt) }}" method="POST">
-                                                                        @csrf @method('PATCH')
-                                                                        <input type="hidden" name="status" value="{{ $target }}">
-                                                                        <button type="submit" class="dropdown-item {{ $labels[$target][2] }}"><i class="bi {{ $labels[$target][1] }} me-2"></i>{{ $labels[$target][0] }}</button>
-                                                                    </form>
-                                                                </li>
-                                                            @endif
-                                                        @endforeach
-                                                    </ul>
-                                                </div>
+                                                <x-kebab-menu label="Appointment Actions">
+                                                    @foreach($allowed as $target)
+                                                        @if(isset($labels[$target]))
+                                                            <li>
+                                                                <form action="{{ route('admin.appointments.status', $apt) }}" method="POST">
+                                                                    @csrf @method('PATCH')
+                                                                    <input type="hidden" name="status" value="{{ $target }}">
+                                                                    <button type="submit" class="dropdown-item {{ $labels[$target][2] }}"><i class="bi {{ $labels[$target][1] }}"></i>{{ $labels[$target][0] }}</button>
+                                                                </form>
+                                                            </li>
+                                                        @endif
+                                                    @endforeach
+                                                </x-kebab-menu>
                                             @endif
                                         </td>
                                     </tr>

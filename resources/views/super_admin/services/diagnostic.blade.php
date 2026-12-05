@@ -18,7 +18,7 @@
                     <i class="bi bi-clipboard2-pulse text-primary me-2"></i> Diagnostic Services Configuration (LIS &amp; RIS)
                 </h5>
                 <p class="text-muted small mb-0">
-                    Configure laboratory diagnostic test definitions, standard baseline pricing, and test lifecycle states (LIS) and monitor active radiology modalities (RIS).
+                    Read-only technical overview of laboratory diagnostic tests (LIS) and radiology modalities (RIS). Operational pricing, surcharges, and catalog lifecycle management belong exclusively to the Admin role.
                 </p>
             </div>
             <div>
@@ -120,10 +120,14 @@
                                     @endif
                                 </td>
                                 <td class="pe-3 text-end">
-                                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3"
-                                            data-bs-toggle="modal" data-bs-target="#editLabTestModal-{{ $test->id }}">
-                                        <i class="bi bi-pencil-square me-1"></i>Price &amp; Lifecycle
-                                    </button>
+                                    @if(auth()->user()?->hasPermission('lis.pricing.manage'))
+                                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3"
+                                                data-bs-toggle="modal" data-bs-target="#editLabTestModal-{{ $test->id }}">
+                                            <i class="bi bi-pencil-square me-1"></i>Price &amp; Lifecycle
+                                        </button>
+                                    @else
+                                        <span class="badge bg-light text-muted border"><i class="bi bi-lock-fill me-1"></i>Admin Managed</span>
+                                    @endif
                                 </td>
                             </tr>
 

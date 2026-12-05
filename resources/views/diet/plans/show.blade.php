@@ -875,7 +875,16 @@
 
         {{-- 8. AVAILABLE ACTIONS --}}
         <div class="card" id="available-actions">
-            <div class="card-header py-2 px-3 fw-semibold"><i class="bi bi-gear me-2"></i>Available Actions</div>
+            <div class="card-header py-2 px-3 fw-semibold d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-gear me-2"></i>Available Actions</span>
+                @include('partials._secure_export_actions', [
+                    'resourceType' => 'diet_plan',
+                    'resourceId'   => $dietPlan->id,
+                    'label'        => 'Diet Plan — ' . $dietPlan->plan_no,
+                    'printLabel'   => 'Print Diet Plan',
+                    'menuLabel'    => 'Diet Plan Actions',
+                ])
+            </div>
             <div class="card-body d-flex flex-column gap-2">
                 @can('activate', $dietPlan)
                     <form method="POST" action="{{ route('diet.plans.activate', $dietPlan) }}">
@@ -913,7 +922,6 @@
                     <a href="{{ route('patients.show', $dietPlan->dietRequest->patient_id) }}" class="btn btn-outline-secondary w-100 text-start"><i class="bi bi-person-lines-fill me-2"></i>Patient Profile</a>
                 @endif
                 <a href="{{ route('diet.requests.show', $dietPlan->diet_request_id) }}" class="btn btn-outline-secondary w-100 text-start"><i class="bi bi-journal-bookmark me-2"></i>Related Clinical Order</a>
-                <a href="{{ route('diet.plans.print', $dietPlan) }}" target="_blank" class="btn btn-outline-secondary w-100 text-start"><i class="bi bi-printer me-2"></i>Print Diet Plan</a>
                 @if(auth()->user()->can('viewAny', \App\Models\DietPlan::class))
                     <a href="{{ route('diet.plans.index') }}" class="btn btn-outline-secondary w-100 text-start"><i class="bi bi-chevron-left me-2"></i>Back to Diet Plans</a>
                 @else

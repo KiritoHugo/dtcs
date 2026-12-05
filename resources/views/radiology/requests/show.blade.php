@@ -1,8 +1,13 @@
 @extends('layouts.app')
-@section('title', 'Request Details ' . $radiologyRequest->request_no)
-@section('page-title', 'Radiology Request: ' . $radiologyRequest->request_no)
+@php $fromWorklist = request('from') === 'worklist'; @endphp
+@section('title', ($fromWorklist ? 'Examination Worklist — ' : 'Request Details ') . $radiologyRequest->request_no)
+@section('page-title', ($fromWorklist ? 'Examination Worklist: ' : 'Radiology Request: ') . $radiologyRequest->request_no)
 @section('breadcrumb')
-    <li class="breadcrumb-item"><a href="{{ route('radiology.requests.index') }}">Requests</a></li>
+    @if($fromWorklist)
+        <li class="breadcrumb-item"><a href="{{ route('radiology.requests.index', ['view' => 'tracking']) }}">Examination Worklist</a></li>
+    @else
+        <li class="breadcrumb-item"><a href="{{ route('radiology.requests.index') }}">Requests</a></li>
+    @endif
     <li class="breadcrumb-item active">{{ $radiologyRequest->request_no }}</li>
 @endsection
 @section('content')
@@ -10,7 +15,16 @@
     {{-- Left Column — Info & Actions --}}
     <div class="col-lg-5">
         <div class="card mb-3">
-            <div class="card-header"><i class="bi bi-info-circle me-2"></i>Request Details</div>
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-info-circle me-2"></i>Request Details</span>
+                @include('partials._secure_export_actions', [
+                    'resourceType' => 'radiology_request',
+                    'resourceId'   => $radiologyRequest->id,
+                    'label'        => 'Radiology Request — ' . $radiologyRequest->request_no,
+                    'printLabel'   => 'Print Radiology Request',
+                    'menuLabel'    => 'Radiology Request Actions',
+                ])
+            </div>
             <div class="card-body">
                 <dl class="row mb-0 small">
                     <dt class="col-5 text-muted">Request No</dt><dd class="col-7 fw-bold text-primary">{{ $radiologyRequest->request_no }}</dd>
@@ -26,12 +40,34 @@
                     <dt class="col-5 text-muted">Region</dt><dd class="col-7">{{ $radiologyRequest->body_part }}</dd>
                     <dt class="col-5 text-muted">Priority</dt>
                     <dd class="col-7">
-                        <span class="badge bg-{{ $radiologyRequest->priority === 'STAT' ? 'danger' : ($radiologyRequest->priority === 'Urgent' ? 'warning text-dark' : 'secondary') }}">
+                        <span class="badge bg-{{ in_array($radiologyRequest->priority, ['STAT', 'Emergency'], true) ? 'danger' : ($radiologyRequest->priority === 'Urgent' ? 'warning text-dark' : 'secondary') }}">
                             {{ $radiologyRequest->priority }}
                         </span>
                     </dd>
-                    <dt class="col-5 text-muted">Status</dt>
+                    <dt class="col-5 text-muted">Clinical Status</dt>
                     <dd class="col-7"><span class="badge bg-{{ $radiologyRequest->statusBadge }}">{{ $radiologyRequest->status }}</span></dd>
+                    <dt class="col-5 text-muted">Financial Status</dt>
+                    <dd class="col-7">
+                        <span class="badge {{ $radiologyRequest->financial_status_badge_class }}">{{ $radiologyRequest->financial_status ?? 'Unpaid' }}</span>
+                        <span class="badge bg-light text-secondary border ms-1">{{ $radiologyRequest->billing_mode ?? ($radiologyRequest->patient?->patient_type ?? 'Outpatient') }}</span>
+                        @if($radiologyRequest->emergency_billing_exception)
+                            <div class="mt-1"><span class="badge bg-danger-subtle text-danger border border-danger-subtle">Emergency Billing Exception</span></div>
+                        @endif
+                        @if($radiologyRequest->external_billing_reference)
+                            <div class="text-muted font-monospace mt-1" style="font-size: 0.72rem;">Ref: {{ $radiologyRequest->external_billing_reference }}</div>
+                        @endif
+                    </dd>
+                    @if((float) ($radiologyRequest->total_amount ?? 0) > 0)
+                        <dt class="col-5 text-muted">Procedure Charge</dt>
+                        <dd class="col-7">
+                            <span class="font-monospace fw-bold text-success">₱{{ number_format((float) $radiologyRequest->total_amount, 2) }}</span>
+                            @if((float) ($radiologyRequest->surcharge_amount ?? 0) > 0)
+                                <div class="text-muted" style="font-size: 0.72rem;">
+                                    Base ₱{{ number_format((float) $radiologyRequest->subtotal_amount, 2) }} + Surcharge ₱{{ number_format((float) $radiologyRequest->surcharge_amount, 2) }}
+                                </div>
+                            @endif
+                        </dd>
+                    @endif
                     <dt class="col-5 text-muted">Requested At</dt><dd class="col-7">{{ $radiologyRequest->requested_at?->format('M d, Y H:i') }}</dd>
                     @if($radiologyRequest->scheduled_at)
                         <dt class="col-5 text-muted">Scheduled At</dt>
@@ -114,6 +150,9 @@
                     <a href="{{ route('radiology.reports.show', $radiologyRequest->report) }}" class="btn btn-success w-100"><i class="bi bi-file-earmark-medical me-2"></i>View Diagnostic Report</a>
                 @endif
 
+                @if($fromWorklist || auth()->user()->hasRole('radiology'))
+                    <a href="{{ route('radiology.requests.index', ['view' => 'tracking']) }}" class="btn btn-outline-primary w-100"><i class="bi bi-clipboard2-pulse me-2"></i>Back to Examination Worklist</a>
+                @endif
                 <a href="{{ route('radiology.requests.index') }}" class="btn btn-outline-secondary w-100"><i class="bi bi-chevron-left me-2"></i>Back to Requests</a>
             </div>
         </div>
@@ -122,7 +161,7 @@
     {{-- Right Column — Images & Reports --}}
     <div class="col-lg-7">
         {{-- Imaging Files / Scans Gallery --}}
-        <div class="card mb-3 shadow-sm">
+        <div id="imaging-files-section" class="card mb-3 shadow-sm">
             <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
                 <span class="fw-bold text-dark"><i class="bi bi-images text-primary me-2"></i>Uploaded Imaging Study File(s)</span>
                 <span class="badge bg-primary rounded-pill px-3">{{ $radiologyRequest->images->count() }} Scans</span>
@@ -205,7 +244,7 @@
 
         {{-- Multi-File Upload Form for Consolidated Radiology Account --}}
         @if(in_array($radiologyRequest->status, ['Scheduled', 'In Progress']) && auth()->user()->can('uploadImage', $radiologyRequest))
-            <div class="card mb-3 border-primary shadow-sm">
+            <div id="imaging-upload-section" class="card mb-3 border-primary shadow-sm">
                 <div class="card-header bg-primary text-white font-semibold d-flex justify-content-between align-items-center">
                     <span><i class="bi bi-cloud-arrow-up-fill me-2"></i>Upload Imaging Study & Documents</span>
                     <span class="badge bg-white text-primary">Procedure Execution</span>

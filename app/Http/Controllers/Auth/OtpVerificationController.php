@@ -80,10 +80,12 @@ class OtpVerificationController extends Controller
         // Get cooldown remaining for resend button
         $resendCooldown = $this->otpService->resendCooldownRemaining($user);
 
+        $expMinutes = (int) (app(\App\Services\Settings\SettingsService::class)->get('security.otp_expires_minutes') ?: config('otp.expires_minutes', 3));
+
         return response()
             ->view('auth.otp-verify', [
                 'maskedEmail'    => $maskedEmail,
-                'expiresMinutes' => config('otp.expires_minutes', 3),
+                'expiresMinutes' => $expMinutes,
                 'resendCooldown' => $resendCooldown,
             ])
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private')
@@ -151,21 +153,22 @@ class OtpVerificationController extends Controller
         $request->session()->regenerate();
         $newSessionId = $request->session()->getId();
 
-        $hadPreviousSession = false;
+        $hadPreviousSession   = false;
+        $singleSessionEnabled = (bool) app(\App\Services\Settings\SettingsService::class)->get('system.single_session_enabled', true);
 
         // Update active_session_id with a database lock (same pattern as original controller)
-        DB::transaction(function () use ($user, $newSessionId, &$hadPreviousSession) {
+        DB::transaction(function () use ($user, $newSessionId, $singleSessionEnabled, &$hadPreviousSession) {
             $lockedUser = User::where('id', $user->id)->lockForUpdate()->first();
             if ($lockedUser) {
-                if (! empty($lockedUser->active_session_id) && $lockedUser->active_session_id !== $newSessionId) {
+                if ($singleSessionEnabled && ! empty($lockedUser->active_session_id) && $lockedUser->active_session_id !== $newSessionId) {
                     $hadPreviousSession = true;
                 }
                 $lockedUser->setActiveSession($newSessionId);
             }
         });
 
-        // Broadcast real-time SessionReplaced event (existing behavior preserved)
-        if ($hadPreviousSession) {
+        // Broadcast real-time SessionReplaced event (when Single Session policy is active)
+        if ($hadPreviousSession && $singleSessionEnabled) {
             try {
                 broadcast(new SessionReplaced($user->id))->toOthers();
             } catch (\Throwable $e) {
@@ -255,7 +258,7 @@ class OtpVerificationController extends Controller
 
         // Generate new OTP (invalidates the previous one)
         $plainOtp   = $this->otpService->generate($user);
-        $expMinutes = config('otp.expires_minutes', 3);
+        $expMinutes = (int) (app(\App\Services\Settings\SettingsService::class)->get('security.otp_expires_minutes') ?: config('otp.expires_minutes', 3));
 
         // Send via email
         try {

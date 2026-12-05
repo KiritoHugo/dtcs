@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * User model extended with RBAC helpers and hospital-specific fields.
@@ -19,10 +21,16 @@ class User extends Authenticatable
 {
     use Notifiable, SoftDeletes;
 
+    public const DEFAULT_PRINT_PASSWORD = 'password';
+
     protected $fillable = [
         'name',
         'email',
         'password',
+        'print_password',
+        'print_password_must_change',
+        'print_password_updated_at',
+        'print_password_reset_by',
         'employee_id',
         'department',
         'patient_id',
@@ -37,17 +45,35 @@ class User extends Authenticatable
         'lockout_until',
     ];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'print_password', 'remember_token'];
+
+    protected static function booted(): void
+    {
+        static::creating(function (User $user) {
+            // Automatically provision an independent hashed default Print Password on every new account
+            if (empty($user->print_password) && Schema::hasColumn('users', 'print_password')) {
+                $user->print_password = Hash::make(self::DEFAULT_PRINT_PASSWORD);
+                if ($user->print_password_must_change === null) {
+                    $user->print_password_must_change = true;
+                }
+                if ($user->print_password_updated_at === null) {
+                    $user->print_password_updated_at = now();
+                }
+            }
+        });
+    }
 
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
-            'password'          => 'hashed',
-            'is_active'         => 'boolean',
-            'locked_at'         => 'datetime',
-            'lockout_until'     => 'datetime',
-            'last_activity_at'  => 'datetime',
+            'email_verified_at'          => 'datetime',
+            'password'                   => 'hashed',
+            'print_password_must_change' => 'boolean',
+            'print_password_updated_at'  => 'datetime',
+            'is_active'                  => 'boolean',
+            'locked_at'                  => 'datetime',
+            'lockout_until'              => 'datetime',
+            'last_activity_at'           => 'datetime',
         ];
     }
 
@@ -399,6 +425,40 @@ class User extends Authenticatable
         $this->update([
             'last_activity_at' => now(),
         ]);
+    }
+
+    public function printPasswordResetBy(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'print_password_reset_by')->withTrashed();
+    }
+
+    /**
+     * Whether the account has a configured Print Password hash.
+     */
+    public function hasConfiguredPrintPassword(): bool
+    {
+        return is_string($this->print_password) && $this->print_password !== '';
+    }
+
+    /**
+     * Whether the user must change their initial/reset Print Password before exporting.
+     */
+    public function mustChangePrintPassword(): bool
+    {
+        return (bool) $this->print_password_must_change;
+    }
+
+    /**
+     * Verify a candidate Print Password strictly against the user's independent print_password hash.
+     * Never falls back to the user's normal login password.
+     */
+    public function verifyPrintPassword(#[\SensitiveParameter] string $candidate): bool
+    {
+        if ($candidate === '' || ! $this->hasConfiguredPrintPassword()) {
+            return false;
+        }
+
+        return Hash::check($candidate, $this->print_password);
     }
 
     /**

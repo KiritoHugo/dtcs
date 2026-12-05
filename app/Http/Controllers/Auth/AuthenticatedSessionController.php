@@ -87,7 +87,11 @@ class AuthenticatedSessionController extends Controller
             cookie()->queue(cookie()->forget('remember_hims_email'));
         }
 
-        if (config('otp.policy') === 'disabled') {
+        $settingsService = app(\App\Services\Settings\SettingsService::class);
+        $otpSettingEnabled = (bool) $settingsService->get('system.otp_every_login_enabled', true);
+        $singleSessionEnabled = (bool) $settingsService->get('system.single_session_enabled', true);
+
+        if (config('otp.policy') === 'disabled' || ! $otpSettingEnabled) {
             // Ensure this session is not carrying an old pending OTP state.
             $request->session()->forget('otp_pending_user_id');
 
@@ -100,14 +104,15 @@ class AuthenticatedSessionController extends Controller
 
             $hadPreviousSession = false;
 
-            // Register this as the user's active session.
-            DB::transaction(function () use ($user, $newSessionId, &$hadPreviousSession) {
+            // Register this as the user's active session when Single Session policy is active.
+            DB::transaction(function () use ($user, $newSessionId, $singleSessionEnabled, &$hadPreviousSession) {
                 $lockedUser = User::where('id', $user->id)
                     ->lockForUpdate()
                     ->first();
 
                 if ($lockedUser) {
                     if (
+                        $singleSessionEnabled &&
                         ! empty($lockedUser->active_session_id) &&
                         $lockedUser->active_session_id !== $newSessionId
                     ) {
@@ -119,7 +124,7 @@ class AuthenticatedSessionController extends Controller
             });
 
             // Preserve the existing single-session replacement behavior.
-            if ($hadPreviousSession) {
+            if ($hadPreviousSession && $singleSessionEnabled) {
                 try {
                     broadcast(new SessionReplaced($user->id))->toOthers();
                 } catch (\Throwable $e) {
@@ -182,7 +187,7 @@ class AuthenticatedSessionController extends Controller
 
             // Generate OTP and send email
             $plainOtp   = $this->otpService->generate($user);
-            $expMinutes = config('otp.expires_minutes', 3);
+            $expMinutes = (int) ($settingsService->get('security.otp_expires_minutes') ?: config('otp.expires_minutes', 3));
 
             try {
                 Mail::to($user->email)->send(new OtpNotificationMail($plainOtp, $expMinutes));

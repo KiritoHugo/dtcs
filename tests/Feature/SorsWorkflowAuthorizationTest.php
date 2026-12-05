@@ -715,16 +715,20 @@ class SorsWorkflowAuthorizationTest extends TestCase
         $admin      = $this->createUserWithRole('admin', "adm_sb_{$uniq}@hospital.test", 'Admin User');
         $superAdmin = $this->createUserWithRole('super_admin', "sadm_sb_{$uniq}@hospital.test", 'SuperAdmin User');
 
-        foreach ([$admin, $superAdmin] as $govUser) {
-            $this->actingAs($govUser)->get($surgeryReportsUrl)->assertStatus(200);
-            $govSidebar = view('partials._sidebar')->render();
-            $this->assertSame(1, substr_count($govSidebar, 'href="' . $surgeryReportsUrl . '"'));
-            $this->assertGreaterThan(
-                strpos($govSidebar, '>MONITORING & REPORTS</div>'),
-                strpos($govSidebar, $surgeryReportsUrl),
-                'Admin/Super Admin Surgery Reports link must appear under MONITORING & REPORTS.'
-            );
-        }
+        $this->actingAs($admin)->get($surgeryReportsUrl)->assertStatus(200);
+        $adminSidebar = view('partials._sidebar')->render();
+        $this->assertStringContainsString('HOSPITAL OPERATIONS', $adminSidebar);
+        $this->assertStringContainsString(route('admin.sors-approvals.index'), $adminSidebar);
+        $this->assertStringContainsString('OVERSIGHT &amp; REPORTS', $adminSidebar);
+        $this->assertStringContainsString(route('surgery.dashboard'), $adminSidebar);
+        $this->assertStringContainsString(route('reports.index'), $adminSidebar);
+
+        // Super Admin sidebar is strictly centralized system administration (no clinical Surgery Reports link)
+        $this->actingAs($superAdmin)->get(route('super-admin.monitoring.subsystems'))->assertStatus(200);
+        $saSidebar = view('partials._sidebar')->render();
+        $this->assertStringContainsString('SYSTEM MONITORING', $saSidebar);
+        $this->assertStringContainsString(route('super-admin.monitoring.subsystems'), $saSidebar);
+        $this->assertStringNotContainsString($surgeryReportsUrl, $saSidebar);
 
         // E. Doctor is forbidden from Surgery Reports; OR Coordinator gets active state on Surgery Reports
         $this->actingAs($this->doctorA)->get($surgeryReportsUrl)->assertStatus(403);

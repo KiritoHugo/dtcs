@@ -166,9 +166,10 @@ class SurgerySchedulePolicy
     }
 
     /**
-     * Hospital administrative approval of OR schedules is reserved for Admin only,
+     * Hospital administrative approval of OR schedules is reserved for Admin with sors.schedules.approve only,
      * strictly separate from SORS operational readiness/preparation and clinical authority.
-     * Rejected, Postponed, Completed, and Cancelled schedules cannot be approved without explicit resubmission.
+     * Already Approved, Rejected, Postponed, Completed, and Cancelled schedules cannot be approved again
+     * without explicit OR Coordinator resubmission (where applicable).
      */
     public function approve(User $user, SurgerySchedule $surgerySchedule): bool
     {
@@ -176,10 +177,10 @@ class SurgerySchedulePolicy
             return false;
         }
 
-        if ($surgerySchedule->effective_approval_status === 'Rejected') {
+        if (in_array($surgerySchedule->effective_approval_status, ['Approved', 'Rejected'], true)) {
             return false;
         }
 
-        return $user->hasRole('admin');
+        return $user->hasRole('admin') && $user->hasPermission('sors.schedules.approve');
     }
 }

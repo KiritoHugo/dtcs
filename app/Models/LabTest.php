@@ -41,6 +41,9 @@ class LabTest extends Model
         'is_panel',
         'expected_turnaround_minutes',
         'price',
+        'stat_surcharge',
+        'emergency_surcharge',
+        'price_effective_date',
         'is_active',
         'availability_status',
         'critical_low',
@@ -52,6 +55,9 @@ class LabTest extends Model
 
     protected $casts = [
         'price'                           => 'decimal:2',
+        'stat_surcharge'                  => 'decimal:2',
+        'emergency_surcharge'             => 'decimal:2',
+        'price_effective_date'            => 'date',
         'is_active'                       => 'boolean',
         'fasting_required'                => 'boolean',
         'allow_specimen_sharing'          => 'boolean',

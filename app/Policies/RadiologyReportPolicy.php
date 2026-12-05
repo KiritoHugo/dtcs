@@ -51,6 +51,7 @@ class RadiologyReportPolicy
 
     /**
      * Determine whether the user can create diagnostic radiology reports.
+     * Clinical report authoring is strictly restricted to active Radiology personnel.
      */
     public function create(User $user): bool
     {
@@ -58,16 +59,12 @@ class RadiologyReportPolicy
             return false;
         }
 
-        if ($user->hasAnyRole(['super_admin', 'admin'])) {
-            return true;
-        }
-
         return $this->hasRadiologyPermission($user, 'ris.reports.prepare');
     }
 
     /**
      * Determine whether the user can edit/update a radiology report.
-     * Allowed ONLY while in Draft status; Approved/Released reports are permanently locked.
+     * Allowed ONLY while in Draft status for active Radiology personnel; Approved/Released reports are permanently locked.
      */
     public function update(User $user, RadiologyReport $radiologyReport): bool
     {
@@ -75,24 +72,17 @@ class RadiologyReportPolicy
             return false;
         }
 
-        if ($user->hasAnyRole(['super_admin', 'admin'])) {
-            return true;
-        }
-
         return $this->hasRadiologyPermission($user, 'ris.reports.prepare');
     }
 
     /**
      * Determine whether the user can delete an unapproved Draft report.
+     * Strictly restricted to active Radiology personnel with ris.reports.delete.
      */
     public function delete(User $user, RadiologyReport $radiologyReport): bool
     {
         if ($radiologyReport->status !== 'Draft' || $user->is_active === false) {
             return false;
-        }
-
-        if ($user->hasAnyRole(['super_admin', 'admin'])) {
-            return true;
         }
 
         return $this->hasRadiologyPermission($user, 'ris.reports.delete');

@@ -1051,6 +1051,10 @@ class SurgeryScheduleController extends Controller
             abort(422, "Cannot update administrative approval for a [{$surgerySchedule->status}] operation.");
         }
 
+        if ($surgerySchedule->effective_approval_status === 'Approved') {
+            abort(422, 'This OR schedule has already been approved and cannot be approved again.');
+        }
+
         if ($surgerySchedule->effective_approval_status === 'Rejected') {
             abort(422, 'Cannot approve or modify an already rejected OR schedule until the OR Coordinator updates and resubmits it.');
         }
@@ -1074,6 +1078,10 @@ class SurgeryScheduleController extends Controller
 
             if (in_array($lockedSchedule->status, ['Completed', 'Cancelled', 'Postponed'], true)) {
                 abort(422, "Cannot update administrative approval for a [{$lockedSchedule->status}] operation.");
+            }
+
+            if ($lockedSchedule->effective_approval_status === 'Approved') {
+                abort(422, 'This OR schedule has already been approved and cannot be approved again.');
             }
 
             if ($lockedSchedule->effective_approval_status === 'Rejected') {

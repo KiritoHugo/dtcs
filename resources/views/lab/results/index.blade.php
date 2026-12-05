@@ -39,21 +39,40 @@
                     <td><span class="badge bg-{{ $result->statusBadge }}">{{ $result->status }}</span></td>
                     <td>{{ $result->technologist?->name ?? '—' }}</td>
                     <td>{{ $result->released_at?->format('M d, Y H:i') ?? '—' }}</td>
-                    <td>
-                        <div class="table-actions">
-                            <a href="{{ route('lab.results.show', $result) }}" class="table-action-btn action-view" title="View Result Details" aria-label="View Result Details"><i class="bi bi-eye"></i></a>
-                            @if($result->status==='Encoded' && auth()->user()?->hasRole('med-tech') && auth()->user()->hasPermission('lis.results.verify'))
-                                <form method="POST" action="{{ route('lab.results.validate', $result) }}" class="d-inline">
-                                    @csrf @method('PATCH')
-                                    <button type="submit" class="table-action-btn action-info" title="Validate Result" aria-label="Validate Result"><i class="bi bi-check-circle"></i></button>
-                                </form>
-                            @elseif($result->status==='Validated' && auth()->user()?->hasRole('med-tech') && auth()->user()->hasPermission('lis.results.release'))
-                                <form method="POST" action="{{ route('lab.results.release', $result) }}" class="d-inline">
-                                    @csrf @method('PATCH')
-                                    <button type="submit" class="table-action-btn action-success" title="Release Result" aria-label="Release Result"><i class="bi bi-send-check"></i></button>
-                                </form>
+                    <td class="text-end">
+                        <x-kebab-menu label="Actions for Result #{{ $result->id }}">
+                            <li>
+                                <a href="{{ route('lab.results.show', $result) }}" class="dropdown-item">
+                                    <i class="bi bi-eye text-primary"></i> View Result Details
+                                </a>
+                            </li>
+                            @if($result->status === 'Encoded' && auth()->user()?->hasRole('med-tech') && auth()->user()->hasPermission('lis.results.verify'))
+                                <li>
+                                    <form method="POST" action="{{ route('lab.results.validate', $result) }}">
+                                        @csrf @method('PATCH')
+                                        <button type="submit" class="dropdown-item text-info">
+                                            <i class="bi bi-check-circle"></i> Validate Result
+                                        </button>
+                                    </form>
+                                </li>
+                            @elseif($result->status === 'Validated' && auth()->user()?->hasRole('med-tech') && auth()->user()->hasPermission('lis.results.release'))
+                                <li>
+                                    <form method="POST" action="{{ route('lab.results.release', $result) }}">
+                                        @csrf @method('PATCH')
+                                        <button type="submit" class="dropdown-item text-success">
+                                            <i class="bi bi-send-check"></i> Release Result
+                                        </button>
+                                    </form>
+                                </li>
                             @endif
-                        </div>
+                            @include('partials._secure_export_menu_items', [
+                                'resourceType' => 'lab_result',
+                                'resourceId'   => $result->id,
+                                'label'        => 'Laboratory Result — ' . ($result->requestItem?->labRequest?->request_no ?? ('Result #' . $result->id)),
+                                'printLabel'   => 'Print Laboratory Report',
+                                'divider'      => true,
+                            ])
+                        </x-kebab-menu>
                     </td>
                 </tr>
                 @empty

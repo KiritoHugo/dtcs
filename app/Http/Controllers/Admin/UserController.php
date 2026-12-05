@@ -251,6 +251,11 @@ class UserController extends Controller
 
         $comment = trim($request->input('comment'));
         $user    = User::onlyTrashed()->findOrFail($id);
+
+        if (! Auth::user()?->isSuperAdmin() && $user->isProtectedPrivilegedAccount()) {
+            abort(403, 'Unauthorized. Protected privileged accounts cannot be restored by ordinary administrators.');
+        }
+
         $user->restore();
 
         ActivityLog::create([
@@ -271,6 +276,10 @@ class UserController extends Controller
     public function showArchived(int|string $id): View
     {
         $user = User::onlyTrashed()->with('roles')->findOrFail($id);
+
+        if (! Auth::user()?->isSuperAdmin() && $user->isProtectedPrivilegedAccount()) {
+            abort(403, 'Unauthorized. Protected privileged account records cannot be inspected by ordinary administrators.');
+        }
 
         // Latest 'User Archived' event for this user — drives the Deletion Information card
         $deletionLog = ActivityLog::where('action', 'User Archived')

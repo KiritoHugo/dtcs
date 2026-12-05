@@ -13,7 +13,7 @@ class BrandingController extends Controller
      */
     public function logo(SettingsService $settings): Response
     {
-        $logoPath = $settings->get('hospital.logo_path');
+        $logoPath = $settings->get('system.logo_path') ?: $settings->get('hospital.logo_path');
 
         if ($logoPath) {
             $fullPath = storage_path('app/' . $logoPath);

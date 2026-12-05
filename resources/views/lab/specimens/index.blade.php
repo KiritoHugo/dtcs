@@ -117,10 +117,26 @@
                             </td>
                             <td><span class="badge {{ $specimen->status_badge_class }}">{{ $specimen->status }}</span></td>
                             <td class="text-end text-nowrap">
-                                @if($specimen->labRequest)
-                                    <a href="{{ route('lab.requests.show', $specimen->labRequest) }}" class="btn btn-sm btn-outline-primary py-0 px-2">Lab Request</a>
-                                @endif
-                                <a href="{{ route('lab.specimens.show', $specimen) }}" class="btn btn-sm btn-outline-secondary py-0 px-2">History</a>
+                                <x-kebab-menu label="Actions for {{ $specimen->specimen_no }}">
+                                    <li>
+                                        <a href="{{ route('lab.specimens.show', $specimen) }}" class="dropdown-item">
+                                            <i class="bi bi-clock-history text-primary"></i> View Specimen History
+                                        </a>
+                                    </li>
+                                    @if($specimen->labRequest)
+                                        <li>
+                                            <a href="{{ route('lab.requests.show', $specimen->labRequest) }}" class="dropdown-item">
+                                                <i class="bi bi-clipboard2-pulse text-secondary"></i> Open Lab Request
+                                            </a>
+                                        </li>
+                                    @endif
+                                    @include('partials._secure_export_menu_items', [
+                                        'resourceType' => 'lab_specimen',
+                                        'resourceId'   => $specimen->id,
+                                        'label'        => 'Lab Specimen — ' . $specimen->specimen_no,
+                                        'divider'      => true,
+                                    ])
+                                </x-kebab-menu>
                             </td>
                         </tr>
                     @empty

@@ -106,8 +106,8 @@ class LabTestCatalogController extends Controller
 
         /** @var User|null $user */
         $user = Auth::user();
-        $canManageTechnical = $user && ($user->hasRole('super_admin') || ($user->hasRole('med-tech') && ($user->hasPermission('lis.catalog.manage') || $user->hasPermission('lis.specimens.process'))));
-        $canApproveRanges   = $user && ($user->hasRole('super_admin') || $user->hasPermission('lis.catalog.approve_ranges') || $user->hasPermission('lis.results.verify'));
+        $canManageTechnical = $user && $user->hasRole('med-tech') && ($user->hasPermission('lis.catalog.manage') || $user->hasPermission('lis.specimens.process'));
+        $canApproveRanges   = $user && ($user->hasPermission('lis.catalog.approve_ranges') || $user->hasPermission('lis.results.verify'));
 
         return view('lab.catalog.show', compact(
             'labTest',
@@ -131,14 +131,14 @@ class LabTestCatalogController extends Controller
         /** @var User|null $user */
         $user = Auth::user();
         abort_if(
-            ! $user || ! ($user->hasRole('super_admin') || ($user->hasRole('med-tech') && ($user->hasPermission('lis.catalog.manage') || $user->hasPermission('lis.specimens.process')))),
+            ! $user || ! ($user->hasRole('med-tech') && ($user->hasPermission('lis.catalog.manage') || $user->hasPermission('lis.specimens.process'))),
             403,
             'Only authorized laboratory personnel may update technical test configurations.'
         );
 
-        // Explicitly block any attempt by laboratory staff to alter service prices via this endpoint
-        if ($request->has('price') && ! $user->hasRole('super_admin')) {
-            abort(403, 'Service prices are read-only for laboratory staff and must be managed through central DTCS pricing administration.');
+        // Unconditionally block ANY attempt to alter service prices or surcharges via the LIS technical endpoint
+        if ($request->hasAny(['price', 'stat_surcharge', 'emergency_surcharge', 'price_effective_date'])) {
+            abort(403, 'Service prices and surcharges are read-only in LIS and must be managed by Admin through DTCS Operational Pricing Administration.');
         }
 
         // Resolve custom dropdown inputs cleanly before validation

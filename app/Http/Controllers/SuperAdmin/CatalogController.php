@@ -71,9 +71,19 @@ class CatalogController extends Controller
 
     /**
      * Store a new clinical service definition.
+     * Operational LIS/RIS catalog & pricing writes require explicit lis.pricing.manage / ris.pricing.manage
+     * permissions (owned by Admin, NOT automatically granted to Super Admin).
      */
     public function storeService(Request $request): RedirectResponse
     {
+        $module = strtoupper((string) $request->input('module', ''));
+        if ($module === 'LIS' && ! Auth::user()?->hasPermission('lis.pricing.manage')) {
+            abort(403, 'Operational LIS catalog and pricing management belongs to Admin (requires lis.pricing.manage).');
+        }
+        if ($module === 'RIS' && ! Auth::user()?->hasPermission('ris.pricing.manage')) {
+            abort(403, 'Operational RIS catalog and pricing management belongs to Admin (requires ris.pricing.manage).');
+        }
+
         $validated = $request->validate([
             'code'           => ['required', 'string', 'max:30', 'unique:catalog_services,code', 'regex:/^[A-Z0-9\-_]+$/i'],
             'name'           => ['required', 'string', 'max:255'],
@@ -133,6 +143,13 @@ class CatalogController extends Controller
      */
     public function updateService(Request $request, CatalogService $service): RedirectResponse
     {
+        if ($service->module === 'LIS' && ! Auth::user()?->hasPermission('lis.pricing.manage')) {
+            abort(403, 'Operational LIS catalog and pricing management belongs to Admin (requires lis.pricing.manage).');
+        }
+        if ($service->module === 'RIS' && ! Auth::user()?->hasPermission('ris.pricing.manage')) {
+            abort(403, 'Operational RIS catalog and pricing management belongs to Admin (requires ris.pricing.manage).');
+        }
+
         $validated = $request->validate([
             'name'           => ['required', 'string', 'max:255'],
             'category'       => ['nullable', 'string', 'max:100'],
@@ -193,6 +210,13 @@ class CatalogController extends Controller
      */
     public function updateServiceStatus(Request $request, CatalogService $service): RedirectResponse
     {
+        if ($service->module === 'LIS' && ! Auth::user()?->hasPermission('lis.pricing.manage')) {
+            abort(403, 'Operational LIS catalog lifecycle management belongs to Admin (requires lis.pricing.manage).');
+        }
+        if ($service->module === 'RIS' && ! Auth::user()?->hasPermission('ris.pricing.manage')) {
+            abort(403, 'Operational RIS catalog lifecycle management belongs to Admin (requires ris.pricing.manage).');
+        }
+
         $validated = $request->validate([
             'status' => ['required', 'in:active,inactive,retired'],
             'reason' => ['required', 'string', 'min:5', 'max:500'],
@@ -240,9 +264,25 @@ class CatalogController extends Controller
 
     /**
      * Change status or update lifecycle metadata for an existing LIS lab_tests entry.
+     * Strictly gated by lis.pricing.manage (Admin operational ownership; Super Admin blocked by default).
      */
     public function updateLabTestLifecycle(Request $request, LabTest $labTest): RedirectResponse
     {
+        if (! Auth::user()?->hasPermission('lis.pricing.manage')) {
+            ActivityLog::create([
+                'user_id'     => Auth::id(),
+                'action'      => 'Unauthorized Operational Pricing Attempt',
+                'module'      => ActivityLog::MODULE_SECURITY,
+                'description' => sprintf('User [%s] attempted LIS pricing/lifecycle update for [%s] without lis.pricing.manage permission.', Auth::user()?->email ?? 'unknown', $labTest->code),
+                'ip_address'  => $request->ip(),
+                'severity'    => ActivityLog::SEVERITY_WARNING,
+                'result'      => ActivityLog::RESULT_BLOCKED,
+                'logged_at'   => now(),
+            ]);
+
+            abort(403, 'Operational LIS pricing and catalog management belongs to Admin (requires lis.pricing.manage).');
+        }
+
         $validated = $request->validate([
             'status'     => ['required', 'in:active,inactive,retired'],
             'base_price' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],

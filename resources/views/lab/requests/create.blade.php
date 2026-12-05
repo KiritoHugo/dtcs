@@ -215,9 +215,10 @@
                         @php $currentPriority = old('priority', 'Routine'); @endphp
                         <div class="d-flex flex-wrap gap-2" role="radiogroup" aria-label="Laboratory request priority">
                             @foreach([
-                                'Routine' => ['class' => 'btn-outline-secondary', 'desc' => 'Standard turnaround'],
-                                'Urgent'  => ['class' => 'btn-outline-warning', 'desc' => 'Priority processing'],
-                                'STAT'    => ['class' => 'btn-outline-danger', 'desc' => 'Immediate / critical'],
+                                'Routine'   => ['class' => 'btn-outline-secondary', 'desc' => 'Standard price'],
+                                'Urgent'    => ['class' => 'btn-outline-warning', 'desc' => 'Priority processing'],
+                                'STAT'      => ['class' => 'btn-outline-danger', 'desc' => 'STAT surcharge'],
+                                'Emergency' => ['class' => 'btn-outline-dark', 'desc' => 'Emergency surcharge'],
                             ] as $prio => $meta)
                                 <div>
                                     <input type="radio"
@@ -337,6 +338,7 @@
                                             <span class="d-flex flex-wrap align-items-center gap-1">
                                                 <span class="fw-semibold text-dark">{{ $test->name }}</span>
                                                 <span class="font-monospace text-muted" style="font-size: 0.74rem;">({{ $test->code }})</span>
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace" style="font-size: 0.68rem;">₱{{ number_format((float) ($test->price ?? 0), 2) }}</span>
                                                 <span class="badge bg-light text-secondary border" style="font-size: 0.65rem;">{{ $catName }}</span>
                                                 @if($test->is_panel && $test->panelComponents->isNotEmpty())
                                                     <span class="badge bg-info-subtle text-info-emphasis border" style="font-size: 0.66rem;">Panel &middot; {{ $test->panelComponents->count() }} tests</span>
@@ -444,6 +446,12 @@
 
                             <dt class="col-5 text-muted">Required Specimens</dt>
                             <dd class="col-7 fw-semibold" id="summarySpecimenCount">0</dd>
+
+                            <dt class="col-5 text-muted">Estimated Charges</dt>
+                            <dd class="col-7">
+                                <span class="font-monospace fw-bold text-success" id="summaryEstimatedTotal">₱0.00</span>
+                                <div class="text-muted" style="font-size: 0.7rem;" id="summaryEstimatedBreakdown">Base ₱0.00 + Surcharge ₱0.00</div>
+                            </dd>
 
                             <dt class="col-5 text-muted d-none" id="summaryNotesDt">Clinical Notes</dt>
                             <dd class="col-7 text-muted d-none" id="summaryNotesDd" style="word-break: break-word;"></dd>
@@ -844,8 +852,36 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const prioEl = document.querySelector('.priority-radio:checked');
         const prio = prioEl ? prioEl.value : 'Routine';
-        const prioClass = prio === 'STAT' ? 'bg-danger' : (prio === 'Urgent' ? 'bg-warning text-dark' : 'bg-secondary');
+        const prioClass = prio === 'STAT' || prio === 'Emergency' ? 'bg-danger' : (prio === 'Urgent' ? 'bg-warning text-dark' : 'bg-secondary');
         document.getElementById('summaryPriority').innerHTML = `<span class="badge ${prioClass}">${escapeHtml(prio)}</span>`;
+
+        // Calculate informational read-only estimated cost from catalog payload (server recalculates authoritatively)
+        const checkedIds = testCheckboxes.filter(cb => cb.checked).map(cb => String(cb.value));
+        let estBase = 0;
+        let estSurcharge = 0;
+        const seenCostIds = new Set();
+        checkedIds.forEach(id => {
+            const entry = testCatalog[id];
+            if (!entry) return;
+            const units = (entry.is_panel && entry.panel_components && entry.panel_components.length > 0)
+                ? entry.panel_components
+                : [entry];
+            units.forEach(u => {
+                if (seenCostIds.has(u.id)) return;
+                seenCostIds.add(u.id);
+                estBase += Number(u.price || 0);
+                if (prio === 'Emergency') {
+                    estSurcharge += Number(u.emergency_surcharge || 0);
+                } else if (prio === 'STAT') {
+                    estSurcharge += Number(u.stat_surcharge || 0);
+                }
+            });
+        });
+        const fmtPhp = n => '₱' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const estTotEl = document.getElementById('summaryEstimatedTotal');
+        const estBrkEl = document.getElementById('summaryEstimatedBreakdown');
+        if (estTotEl) estTotEl.textContent = fmtPhp(estBase + estSurcharge);
+        if (estBrkEl) estBrkEl.textContent = `Base ${fmtPhp(estBase)} + Surcharge ${fmtPhp(estSurcharge)}`;
 
         const notesVal = (document.getElementById('clinicalNotesInput').value || '').trim();
         document.getElementById('summaryNotesDt').classList.toggle('d-none', notesVal === '');

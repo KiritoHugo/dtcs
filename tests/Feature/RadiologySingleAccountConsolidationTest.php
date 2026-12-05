@@ -199,23 +199,24 @@ class RadiologySingleAccountConsolidationTest extends TestCase
              ->assertSee('Ongoing Examinations')
              ->assertSee('Completed Examinations Awaiting Reports')
              ->assertSee('Reports Awaiting Release')
-             // Flat LIS-consistent sidebar navigation items
+             // Finalized RIS sidebar navigation items
              ->assertSee('Radiology Requests')
-             ->assertSee('Examination Tracking')
-             ->assertSee('Imaging Files')
+             ->assertSee('Examination Worklist')
+             ->assertSee('Radiology Results')
              ->assertSee('Radiology Reports')
-             ->assertSee('RIS Analytics &amp; Reports', false)
              ->assertSee('Radiology Service Catalog')
-             ->assertSee('Radiology Resource Monitoring');
+             ->assertSee('RIS Analytics &amp; Reports', false)
+             // Removed from RIS sidebar navigation
+             ->assertDontSee('Imaging Files')
+             ->assertDontSee('Radiology Resource Monitoring');
 
         // Every RIS sidebar route is reachable by the single Radiology account
         $this->actingAs($this->radiologyUser)->get(route('radiology.requests.index'))->assertOk();
-        $this->actingAs($this->radiologyUser)->get(route('radiology.requests.index', ['view' => 'tracking']))->assertOk()->assertSee('Radiology Examination Tracking');
-        $this->actingAs($this->radiologyUser)->get(route('radiology.images.index'))->assertOk()->assertSee('Imaging Files Repository');
+        $this->actingAs($this->radiologyUser)->get(route('radiology.requests.index', ['view' => 'tracking']))->assertOk()->assertSee('Radiology Examination Worklist');
+        $this->actingAs($this->radiologyUser)->get(route('radiology.results.index'))->assertOk()->assertSee('Radiology Results');
         $this->actingAs($this->radiologyUser)->get(route('radiology.reports.index'))->assertOk();
         $this->actingAs($this->radiologyUser)->get(route('reports.radiology.activity'))->assertOk();
         $this->actingAs($this->radiologyUser)->get(route('radiology.catalog.index'))->assertOk()->assertSee('Radiology Service Catalog');
-        $this->actingAs($this->radiologyUser)->get(route('radiology.resources.index'))->assertOk()->assertSee('Radiology Resource Monitoring');
     }
 
     /* ════════════════════════════════════════════════════════════════════════

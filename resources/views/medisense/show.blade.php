@@ -106,12 +106,19 @@ html[data-theme="dark"] .btn-task-action:active {
                 </div>
             </div>
             <div class="col-md-4 text-md-end">
-                <div class="d-inline-flex align-items-center gap-2 px-3 py-2 bg-success bg-opacity-10 border border-success-subtle rounded-3 text-start">
-                    <i class="bi bi-cpu-fill text-success fs-5"></i>
-                    <div>
-                        <div class="fw-semibold text-success small" style="line-height: 1.2;">MediSense AI Clinical Engine</div>
-                        <div class="text-muted" style="font-size: 0.7rem;"><i class="bi bi-circle-fill text-success me-1" style="font-size: 0.5rem;"></i>Decision Support Active</div>
+                <div class="d-flex flex-column align-items-md-end gap-2">
+                    <div class="d-inline-flex align-items-center gap-2 px-3 py-2 bg-success bg-opacity-10 border border-success-subtle rounded-3 text-start">
+                        <i class="bi bi-cpu-fill text-success fs-5"></i>
+                        <div>
+                            <div class="fw-semibold text-success small" style="line-height: 1.2;">MediSense AI Clinical Engine</div>
+                            <div class="text-muted" style="font-size: 0.7rem;"><i class="bi bi-circle-fill text-success me-1" style="font-size: 0.5rem;"></i>Decision Support Active</div>
+                        </div>
                     </div>
+                    @include('partials._secure_export_actions', [
+                        'resourceType' => 'medisense_assessment',
+                        'resourceId'   => $patient->id,
+                        'label'        => 'MediSense Assessment — ' . $patient->patient_no,
+                    ])
                 </div>
             </div>
         </div>

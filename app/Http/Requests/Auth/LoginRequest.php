@@ -106,48 +106,52 @@ class LoginRequest extends FormRequest
             'logged_at'   => now(),
         ]);
 
-        switch ($attempts) {
-            case 1:
-                $user->update($updateData);
-                throw ValidationException::withMessages([
-                    'email' => 'Invalid credentials. Be careful, your account will be locked after multiple failed attempts.',
-                ]);
+        $settingsService = app(\App\Services\Settings\SettingsService::class);
+        $maxAttempts     = max(3, (int) $settingsService->get('security.max_login_attempts', 4));
+        $initialCooldown = max(10, (int) $settingsService->get('security.lockout_cooldown_seconds', 30));
 
-            case 2:
-                $updateData['lockout_until'] = now()->addSeconds(30);
-                $user->update($updateData);
-                session()->flash('lockout_seconds', 30);
-                throw ValidationException::withMessages([
-                    'email' => 'Invalid credentials. Your account is temporarily locked for 30 seconds.',
-                ]);
-
-            case 3:
-                $updateData['lockout_until'] = now()->addMinutes(5);
-                $user->update($updateData);
-                session()->flash('lockout_seconds', 300);
-                throw ValidationException::withMessages([
-                    'email' => 'Invalid credentials. Your account is temporarily locked for 5 minutes.',
-                ]);
-
-            default: // 4th attempt and beyond
-                $updateData['locked_at']  = now();
-                $updateData['is_active']  = false;
-                $user->update($updateData);
-
-                ActivityLog::create([
-                    'user_id'     => $user->id,
-                    'action'      => 'Account Locked',
-                    'module'      => 'Authentication',
-                    'severity'    => ActivityLog::SEVERITY_CRITICAL,
-                    'result'      => ActivityLog::RESULT_BLOCKED,
-                    'description' => "User account [{$user->email}] was locked due to 4 consecutive failed login attempts.",
-                    'ip_address'  => $this->ip(),
-                    'logged_at'   => now(),
-                ]);
-
-                throw ValidationException::withMessages([
-                    'email' => 'Your account has been locked due to multiple failed login attempts. Please contact your System Administrator to unlock your account.',
-                ]);
+        if ($attempts === 1) {
+            $user->update($updateData);
+            throw ValidationException::withMessages([
+                'email' => 'Invalid credentials. Be careful, your account will be locked after multiple failed attempts.',
+            ]);
         }
+
+        if ($attempts === 2) {
+            $updateData['lockout_until'] = now()->addSeconds($initialCooldown);
+            $user->update($updateData);
+            session()->flash('lockout_seconds', $initialCooldown);
+            throw ValidationException::withMessages([
+                'email' => "Invalid credentials. Your account is temporarily locked for {$initialCooldown} seconds.",
+            ]);
+        }
+
+        if ($attempts < $maxAttempts) {
+            $updateData['lockout_until'] = now()->addMinutes(5);
+            $user->update($updateData);
+            session()->flash('lockout_seconds', 300);
+            throw ValidationException::withMessages([
+                'email' => 'Invalid credentials. Your account is temporarily locked for 5 minutes.',
+            ]);
+        }
+
+        $updateData['locked_at']  = now();
+        $updateData['is_active']  = false;
+        $user->update($updateData);
+
+        ActivityLog::create([
+            'user_id'     => $user->id,
+            'action'      => 'Account Locked',
+            'module'      => 'Authentication',
+            'severity'    => ActivityLog::SEVERITY_CRITICAL,
+            'result'      => ActivityLog::RESULT_BLOCKED,
+            'description' => "User account [{$user->email}] was locked due to {$attempts} consecutive failed login attempts.",
+            'ip_address'  => $this->ip(),
+            'logged_at'   => now(),
+        ]);
+
+        throw ValidationException::withMessages([
+            'email' => 'Your account has been locked due to multiple failed login attempts. Please contact your System Administrator to unlock your account.',
+        ]);
     }
 }

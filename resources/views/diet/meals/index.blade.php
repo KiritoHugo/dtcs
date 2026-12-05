@@ -267,31 +267,57 @@
                                     @elseif($meal->isTerminalDeliveryOutcome())
                                         <span class="text-muted small"><i class="bi bi-lock-fill me-1"></i>Finalized</span>
                                     @else
-                                        <div class="d-flex flex-wrap justify-content-end gap-1">
+                                        <x-kebab-menu label="Meal Actions">
                                             @if($prepSt === 'Not Started')
-                                                <form method="POST" action="{{ route('diet.meals.start-prep', $meal) }}">
-                                                    @csrf @method('PATCH')
-                                                    <button type="submit" class="btn btn-sm btn-primary">Start Prep</button>
-                                                </form>
+                                                <li>
+                                                    <form method="POST" action="{{ route('diet.meals.start-prep', $meal) }}">
+                                                        @csrf @method('PATCH')
+                                                        <button type="submit" class="dropdown-item text-primary"><i class="bi bi-play-circle"></i> Start Prep</button>
+                                                    </form>
+                                                </li>
                                             @elseif($prepSt === 'Preparing')
-                                                <form method="POST" action="{{ route('diet.meals.mark-ready', $meal) }}">
-                                                    @csrf @method('PATCH')
-                                                    <button type="submit" class="btn btn-sm btn-success">Mark Ready</button>
-                                                </form>
+                                                <li>
+                                                    <form method="POST" action="{{ route('diet.meals.mark-ready', $meal) }}">
+                                                        @csrf @method('PATCH')
+                                                        <button type="submit" class="dropdown-item text-success"><i class="bi bi-check-circle"></i> Mark Ready</button>
+                                                    </form>
+                                                </li>
                                             @elseif($prepSt === 'Ready' && $delivSt === 'Not Dispatched')
-                                                <form method="POST" action="{{ route('diet.meals.dispatch-meal', $meal) }}">
-                                                    @csrf @method('PATCH')
-                                                    <button type="submit" class="btn btn-sm btn-warning">Dispatch</button>
-                                                </form>
+                                                <li>
+                                                    <form method="POST" action="{{ route('diet.meals.dispatch-meal', $meal) }}">
+                                                        @csrf @method('PATCH')
+                                                        <button type="submit" class="dropdown-item text-warning"><i class="bi bi-truck"></i> Dispatch Meal</button>
+                                                    </form>
+                                                </li>
                                             @elseif($delivSt === 'Dispatched')
-                                                <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#deliverModal-{{ $meal->id }}">Delivered</button>
-                                                <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#refuseModal-{{ $meal->id }}">Refused</button>
-                                                <button type="button" class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#failModal-{{ $meal->id }}">Failed</button>
+                                                <li>
+                                                    <button type="button" class="dropdown-item text-success" data-bs-toggle="modal" data-bs-target="#deliverModal-{{ $meal->id }}">
+                                                        <i class="bi bi-check2-all"></i> Confirm Delivered
+                                                    </button>
+                                                </li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#refuseModal-{{ $meal->id }}">
+                                                        <i class="bi bi-x-circle"></i> Mark Refused
+                                                    </button>
+                                                </li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#failModal-{{ $meal->id }}">
+                                                        <i class="bi bi-exclamation-octagon"></i> Mark Delivery Failed
+                                                    </button>
+                                                </li>
                                             @endif
-
-                                            <button type="button" class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#delayModal-{{ $meal->id }}" title="Report Delay">Delay</button>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#issueModal-{{ $meal->id }}" title="Report Prep Issue">Issue</button>
-                                        </div>
+                                            <li><hr class="dropdown-divider"></li>
+                                            <li>
+                                                <button type="button" class="dropdown-item text-warning" data-bs-toggle="modal" data-bs-target="#delayModal-{{ $meal->id }}">
+                                                    <i class="bi bi-clock-history"></i> Report Delay
+                                                </button>
+                                            </li>
+                                            <li>
+                                                <button type="button" class="dropdown-item text-secondary" data-bs-toggle="modal" data-bs-target="#issueModal-{{ $meal->id }}">
+                                                    <i class="bi bi-flag"></i> Report Prep Issue
+                                                </button>
+                                            </li>
+                                        </x-kebab-menu>
 
                                         {{-- Modals for Delivery Outcomes, Delays & Prep Issues --}}
                                         <div class="modal fade text-start" id="deliverModal-{{ $meal->id }}" tabindex="-1">

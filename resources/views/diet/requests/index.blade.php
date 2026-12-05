@@ -99,18 +99,36 @@
                             <div class="text-muted" style="font-size:0.68rem;">Effective</div>
                         @endif
                     </td>
-                    <td>
-                        <div class="table-actions">
-                            <a href="{{ route('diet.requests.show', $req) }}" class="table-action-btn action-view" title="View Request Details" aria-label="View Request Details"><i class="bi bi-eye"></i></a>
+                    <td class="text-end">
+                        <x-kebab-menu label="Actions for {{ $req->request_no }}">
+                            <li>
+                                <a href="{{ route('diet.requests.show', $req) }}" class="dropdown-item">
+                                    <i class="bi bi-eye text-primary"></i> View Request Details
+                                </a>
+                            </li>
                             @can('update', $req)
-                                <a href="{{ route('diet.requests.edit', $req) }}" class="table-action-btn action-edit" title="Edit Request" aria-label="Edit Request"><i class="bi bi-pencil"></i></a>
+                                <li>
+                                    <a href="{{ route('diet.requests.edit', $req) }}" class="dropdown-item">
+                                        <i class="bi bi-pencil text-secondary"></i> Edit Request
+                                    </a>
+                                </li>
                             @endcan
                             @if(in_array($req->status, ['Pending', 'Accepted'], true) && !$req->dietPlan && !$req->isNpoOrder())
                                 @can('create', [\App\Models\DietPlan::class, $req])
-                                    <a href="{{ route('diet.plans.create', ['diet_request_id' => $req->id]) }}" class="table-action-btn action-success" title="Create Diet Plan" aria-label="Create Diet Plan"><i class="bi bi-file-earmark-plus"></i></a>
+                                    <li>
+                                        <a href="{{ route('diet.plans.create', ['diet_request_id' => $req->id]) }}" class="dropdown-item text-success">
+                                            <i class="bi bi-file-earmark-plus"></i> Create Diet Plan
+                                        </a>
+                                    </li>
                                 @endcan
                             @endif
-                        </div>
+                            @include('partials._secure_export_menu_items', [
+                                'resourceType' => 'diet_request',
+                                'resourceId'   => $req->id,
+                                'label'        => 'Diet Request — ' . $req->request_no,
+                                'divider'      => true,
+                            ])
+                        </x-kebab-menu>
                     </td>
                 </tr>
                 @empty

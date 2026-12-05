@@ -36,36 +36,44 @@
                             <span class="badge bg-danger"><i class="bi bi-lock-fill me-1"></i>Locked</span>
                         @endif
                     </td>
-                    <td>
-                        <div class="table-actions">
-                            <a href="{{ route('admin.users.edit', $u) }}" class="table-action-btn action-edit" title="Edit User" aria-label="Edit User"><i class="bi bi-pencil"></i></a>
+                    <td class="text-end">
+                        <x-kebab-menu label="Actions for {{ $u->name }}">
+                            <li>
+                                <a href="{{ route('admin.users.edit', $u) }}" class="dropdown-item">
+                                    <i class="bi bi-pencil text-secondary"></i> Edit User
+                                </a>
+                            </li>
                             @if($u->locked_at)
-                                <form method="POST" action="{{ route('admin.users.unlock', $u) }}" class="d-inline">
-                                    @csrf
-                                    <button type="submit" class="table-action-btn action-unlock" title="Unlock Account" aria-label="Unlock Account"
-                                            data-confirm="Unlock {{ $u->name }}'s account? They will be able to log in again."
-                                            data-confirm-title="Unlock Account"
-                                            data-confirm-btn="btn-info"
-                                            data-confirm-icon="bi-unlock-fill"
-                                            data-confirm-action-text="Unlock Account"><i class="bi bi-unlock"></i></button>
-                                </form>
+                                <li>
+                                    <form method="POST" action="{{ route('admin.users.unlock', $u) }}">
+                                        @csrf
+                                        <button type="submit" class="dropdown-item text-info"
+                                                data-confirm="Unlock {{ $u->name }}'s account? They will be able to log in again."
+                                                data-confirm-title="Unlock Account"
+                                                data-confirm-btn="btn-info"
+                                                data-confirm-icon="bi-unlock-fill"
+                                                data-confirm-action-text="Unlock Account">
+                                            <i class="bi bi-unlock"></i> Unlock Account
+                                        </button>
+                                    </form>
+                                </li>
                             @endif
                             @if($u->id !== auth()->id())
-                                {{-- Archive: opens dedicated comment modal instead of generic confirm --}}
-                                <button type="button"
-                                        class="table-action-btn action-danger"
-                                        title="Archive User Account"
-                                        aria-label="Archive User Account"
-                                        data-bs-toggle="modal"
-                                        data-bs-target="#deleteUserModal"
-                                        data-user-id="{{ $u->id }}"
-                                        data-user-name="{{ $u->name }}"
-                                        data-user-role="{{ $u->roles->first()?->name ?? 'No Role' }}"
-                                        data-action-url="{{ route('admin.users.destroy', $u) }}">
-                                    <i class="bi bi-trash"></i>
-                                </button>
+                                <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    <button type="button"
+                                            class="dropdown-item text-danger"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#deleteUserModal"
+                                            data-user-id="{{ $u->id }}"
+                                            data-user-name="{{ $u->name }}"
+                                            data-user-role="{{ $u->roles->first()?->name ?? 'No Role' }}"
+                                            data-action-url="{{ route('admin.users.destroy', $u) }}">
+                                        <i class="bi bi-archive"></i> Archive User Account
+                                    </button>
+                                </li>
                             @endif
-                        </div>
+                        </x-kebab-menu>
                     </td>
                 </tr>
                 @empty
@@ -99,29 +107,26 @@
                     <td class="text-muted">{{ $u->employee_id ?? '—' }}</td>
                     <td class="text-muted">{{ $u->department ?? '—' }}</td>
                     <td>@foreach($u->roles as $r)<span class="badge bg-secondary me-1">{{ $r->name }}</span>@endforeach</td>
-                    <td>
-                        <div class="table-actions">
-                                {{-- View archived profile --}}
-                                <a href="{{ route('admin.users.archived', $u->id) }}"
-                                   class="table-action-btn action-view"
-                                   title="View Archived Account Details"
-                                   aria-label="View Archived Account Details">
-                                    <i class="bi bi-eye"></i>
+                    <td class="text-end">
+                        <x-kebab-menu label="Archived Actions for {{ $u->name }}">
+                            <li>
+                                <a href="{{ route('admin.users.archived', $u->id) }}" class="dropdown-item">
+                                    <i class="bi bi-eye text-primary"></i> View Archived Details
                                 </a>
-                                {{-- Restore: opens dedicated comment modal --}}
+                            </li>
+                            <li>
                                 <button type="button"
-                                        class="table-action-btn action-success"
-                                        title="Restore User Account"
-                                        aria-label="Restore User Account"
+                                        class="dropdown-item text-success"
                                         data-bs-toggle="modal"
                                         data-bs-target="#restoreUserModal"
                                         data-user-id="{{ $u->id }}"
                                         data-user-name="{{ $u->name }}"
                                         data-user-role="{{ $u->roles->first()?->name ?? 'No Role' }}"
                                         data-action-url="{{ route('admin.users.restore', $u->id) }}">
-                                    <i class="bi bi-arrow-counterclockwise"></i>
+                                    <i class="bi bi-arrow-counterclockwise"></i> Restore User Account
                                 </button>
-                        </div>
+                            </li>
+                        </x-kebab-menu>
                     </td>
                 </tr>
                 @empty

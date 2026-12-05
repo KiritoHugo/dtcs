@@ -91,8 +91,9 @@ class SessionLockController extends Controller
 
         // Verify password against user hash
         if (Hash::check($request->input('password'), $user->password)) {
-            // Unlock successful
+            // Unlock successful — refresh server-side activity timestamp
             $request->session()->forget(['hims_session_locked', 'hims_unlock_attempts']);
+            $request->session()->put('hims_last_activity_ts', now()->timestamp);
 
             ActivityLog::create([
                 'user_id'     => $user->id,

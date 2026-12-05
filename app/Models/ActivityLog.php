@@ -5,22 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Facades\Request;
 
 /**
- * Activity log for auditing user actions across all modules.
+ * Activity log for auditing user and system actions across all DTCS modules.
  *
- * This is an APPEND-ONLY table. Records must never be modified or deleted.
- * Corrections are made by creating a new audit event.
- *
- * Severity levels:
- *   INFO     — Routine successful actions (login, record created, etc.)
- *   WARNING  — Elevated events requiring awareness (failed login, session replaced, etc.)
- *   CRITICAL — Security-significant events (account locked, unauthorized access, etc.)
- *
- * Result values:
- *   SUCCESS — Action completed successfully
- *   FAILED  — Action attempted but failed (wrong credentials, validation error)
- *   BLOCKED — Action was blocked/prevented (account lock, session mismatch, etc.)
+ * Strictly APPEND-ONLY table. Records must never be modified or deleted.
  */
 class ActivityLog extends Model
 {
@@ -35,7 +25,6 @@ class ActivityLog extends Model
     public const RESULT_BLOCKED = 'BLOCKED';
 
     // ──────────────────────── Module Category Constants ─────────────────────────
-    /** Authentication module events (login, logout, session, lockout) */
     public const MODULE_AUTH              = 'Authentication';
     public const MODULE_SECURITY          = 'Security';
     public const MODULE_SYSTEM_SETTINGS   = 'System Settings';
@@ -45,44 +34,124 @@ class ActivityLog extends Model
     public const MODULE_BACKUP            = 'Backup & Maintenance';
     public const MODULE_AUDIT_VAULT       = 'Audit Vault';
     public const MODULE_HOSPITAL_SETTINGS = 'Hospital Settings';
+    public const MODULE_MONITORING        = 'Monitoring';
 
-    /** Clinical modules — counted as Clinical Activity */
+    public const ACTIVITY_CATEGORIES = [
+        'Authentication',
+        'User Management',
+        'Roles & Permissions',
+        'System Settings',
+        'Security',
+        'System Administration',
+        'Monitoring',
+        'Clinical Operations',
+    ];
+
     public const CLINICAL_MODULES = ['Patient', 'Laboratory', 'Radiology', 'Pharmacy', 'Surgery', 'Diet'];
 
-    /** Administrative modules — counted as System & Admin Audit */
     public const ADMIN_MODULES = [
         'User Management', 'System Audit Logs', 'System Administration', 'System',
         'Security', 'System Settings', 'Master Catalog', 'Clinical Codes',
-        'Integrations', 'Backup & Maintenance', 'Audit Vault', 'Hospital Settings'
+        'Integrations', 'Backup & Maintenance', 'Audit Vault', 'Hospital Settings', 'Monitoring',
     ];
 
-    /** Super-admin-only privileged governance modules */
     public const SUPER_ADMIN_MODULES = [
         'Security', 'System Settings', 'Master Catalog', 'Clinical Codes',
-        'Backup & Maintenance', 'Audit Vault'
+        'Backup & Maintenance', 'Audit Vault', 'Monitoring', 'Integrations',
+    ];
+
+    private const SENSITIVE_KEYS = [
+        'password',
+        'password_confirmation',
+        'current_password',
+        'print_password',
+        'print_password_confirmation',
+        'new_print_password',
+        'new_print_password_confirmation',
+        'otp',
+        'otp_hash',
+        'token',
+        'remember_token',
+        'login_token',
+        'api_key',
+        'x_api_key',
+        'secret',
+        'db_password',
     ];
 
     protected $fillable = [
         'user_id',
+        'actor_role',
+        'actor_type',
         'action',
         'module',
+        'activity_category',
         'description',
+        'previous_value',
+        'new_value',
         'loggable_type',
         'loggable_id',
         'ip_address',
+        'user_agent',
         'severity',
         'result',
         'logged_at',
     ];
 
-    protected $casts = ['logged_at' => 'datetime'];
+    protected $casts = [
+        'logged_at'      => 'datetime',
+        'previous_value' => 'array',
+        'new_value'      => 'array',
+    ];
 
     /**
-     * Application-level immutability enforcement:
-     * ActivityLog records are strictly append-only.
+     * Application-level immutability enforcement & automatic metadata enrichment:
+     * ActivityLog records are strictly append-only and never store raw secrets.
      */
     protected static function booted(): void
     {
+        static::creating(function (ActivityLog $log) {
+            if (! $log->logged_at) {
+                $log->logged_at = now();
+            }
+
+            if (! $log->actor_type) {
+                $log->actor_type = $log->user_id ? 'user' : 'system';
+            }
+
+            if (! $log->actor_role && $log->user_id) {
+                try {
+                    $actor = User::withTrashed()->with('roles')->find($log->user_id);
+                    $role  = $actor?->primaryRoleModel();
+                    if ($role) {
+                        $log->actor_role = $role->name;
+                    }
+                } catch (\Throwable $e) {
+                    // Fail safely if role lookup is unavailable during boot/seeding
+                }
+            }
+
+            if (! $log->activity_category) {
+                $log->activity_category = self::inferCategory((string) $log->module, (string) $log->action);
+            }
+
+            if (! $log->user_agent && ! app()->runningInConsole()) {
+                try {
+                    $ua = (string) Request::userAgent();
+                    if ($ua !== '') {
+                        $log->user_agent = mb_substr($ua, 0, 500);
+                    }
+                } catch (\Throwable $e) {}
+            }
+
+            if (is_array($log->previous_value)) {
+                $log->previous_value = self::redactSensitiveArray($log->previous_value);
+            }
+            if (is_array($log->new_value)) {
+                $log->new_value = self::redactSensitiveArray($log->new_value);
+            }
+        });
+
         static::updating(function () {
             throw new \RuntimeException('Activity logs are append-only. Modification is strictly prohibited.');
         });
@@ -92,11 +161,93 @@ class ActivityLog extends Model
         });
     }
 
-    public function user(): BelongsTo { return $this->belongsTo(User::class); }
+    public static function inferCategory(string $module, string $action): string
+    {
+        $m = strtolower($module);
+        $a = strtolower($action);
+
+        if ($m === 'authentication' || str_contains($a, 'login') || str_contains($a, 'logout') || str_contains($a, 'otp') || str_contains($a, 'password') || str_contains($a, 'session')) {
+            return 'Authentication';
+        }
+        if (str_contains($a, 'role') || str_contains($a, 'permission')) {
+            return 'Roles & Permissions';
+        }
+        if (str_contains($m, 'user') || str_contains($a, 'account') || str_contains($a, 'user ')) {
+            return 'User Management';
+        }
+        if (str_contains($m, 'setting') || str_contains($a, 'setting') || str_contains($a, 'maintenance') || str_contains($a, 'branding')) {
+            return 'System Settings';
+        }
+        if (str_contains($m, 'security') || str_contains($a, 'unauthorized') || str_contains($a, 'privilege') || str_contains($a, 'blocked')) {
+            return 'Security';
+        }
+        if (str_contains($m, 'backup') || str_contains($a, 'backup') || str_contains($a, 'restore') || str_contains($m, 'audit')) {
+            return 'System Administration';
+        }
+        if (str_contains($m, 'monitor') || str_contains($m, 'integration') || str_contains($a, 'health') || str_contains($a, 'probe')) {
+            return 'Monitoring';
+        }
+        if (in_array($module, self::CLINICAL_MODULES, true)) {
+            return 'Clinical Operations';
+        }
+
+        return 'System Administration';
+    }
+
+    private const NON_SECRET_POLICY_PREFIXES = [
+        'security.password_',
+        'security.otp_',
+        'system.password_',
+        'system.otp_',
+    ];
 
     /**
-     * Polymorphic relation to the entity being logged.
+     * Recursively redact sensitive keys before persisting to audit logs.
+     * Preserves non-secret numeric/boolean policy setting keys (e.g. system.password_reset_expire_minutes).
+     *
+     * @param  array<mixed>  $data
+     * @return array<mixed>
      */
+    public static function redactSensitiveArray(array $data): array
+    {
+        $clean = [];
+        foreach ($data as $k => $v) {
+            $keyLower = strtolower((string) $k);
+
+            $isPolicySetting = false;
+            foreach (self::NON_SECRET_POLICY_PREFIXES as $prefix) {
+                if (str_starts_with($keyLower, $prefix)) {
+                    $isPolicySetting = true;
+                    break;
+                }
+            }
+
+            $isSecret = false;
+            if (! $isPolicySetting) {
+                foreach (self::SENSITIVE_KEYS as $needle) {
+                    if (str_contains($keyLower, $needle)) {
+                        $isSecret = true;
+                        break;
+                    }
+                }
+            }
+
+            if ($isSecret) {
+                $clean[$k] = '[REDACTED]';
+            } elseif (is_array($v)) {
+                $clean[$k] = self::redactSensitiveArray($v);
+            } else {
+                $clean[$k] = $v;
+            }
+        }
+        return $clean;
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class)->withTrashed();
+    }
+
     public function loggable(): MorphTo
     {
         return $this->morphTo();
@@ -104,25 +255,15 @@ class ActivityLog extends Model
 
     // ──────────────────────────── Accessors ─────────────────────────────────────
 
-    /**
-     * Bootstrap CSS badge class for the severity level.
-     * Follows the Green/Red/Neutral design system:
-     *   INFO     → green (success)
-     *   WARNING  → red-subtle (danger-subtle) — avoids yellow which is not in the palette
-     *   CRITICAL → red (danger)
-     */
     public function getSeverityBadgeClassAttribute(): string
     {
         return match ($this->severity) {
             self::SEVERITY_CRITICAL => 'bg-danger text-white border border-danger',
-            self::SEVERITY_WARNING  => 'bg-danger-subtle text-danger border border-danger-subtle',
+            self::SEVERITY_WARNING  => 'bg-warning-subtle text-warning-emphasis border border-warning-subtle',
             default                 => 'bg-success-subtle text-success border border-success-subtle',
         };
     }
 
-    /**
-     * Bootstrap CSS badge class for the result value.
-     */
     public function getResultBadgeClassAttribute(): string
     {
         return match ($this->result) {
@@ -133,9 +274,6 @@ class ActivityLog extends Model
         };
     }
 
-    /**
-     * Bootstrap Icon class for the severity level.
-     */
     public function getSeverityIconAttribute(): string
     {
         return match ($this->severity) {

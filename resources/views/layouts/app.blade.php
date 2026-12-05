@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     @vite(['resources/js/app.js'])
-    <title>@yield('title', 'Dashboard') — HIMS DTCS</title>
+    <title>@yield('title', 'Dashboard') — {{ $dtcsSystemSettings['title'] ?? 'Diagnostics, Treatment & Clinical Services' }} ({{ $dtcsSystemSettings['abbreviation'] ?? 'DTCS' }})</title>
 
     <link rel="icon" href="{{ asset('assets/images/brand/favicon.svg') }}" type="image/svg+xml" />
     <link
@@ -1925,6 +1925,98 @@
         .no-arrow.dropdown-toggle::after,
         .app-action-menu-toggle::after {
             display: none !important;
+        }
+
+        /* Standardized DTCS Three-Dot Kebab Menu (Light & Dark Mode Safe) */
+        .dtcs-kebab-btn {
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            padding: 0 !important;
+            border-radius: 0.5rem !important;
+            color: #475569 !important;
+            background: transparent !important;
+            border: 1px solid transparent !important;
+            line-height: 1;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+        .dtcs-kebab-btn:hover,
+        .dtcs-kebab-btn:focus,
+        .dtcs-kebab-btn[aria-expanded="true"] {
+            background: rgba(20, 199, 154, 0.12) !important;
+            color: #0f766e !important;
+            border-color: rgba(20, 199, 154, 0.28) !important;
+            box-shadow: none !important;
+        }
+        .dtcs-kebab-menu {
+            min-width: 12.5rem !important;
+            padding: 0.35rem !important;
+            border-radius: 0.65rem !important;
+            border: 1px solid #e2e8f0 !important;
+            z-index: 1080 !important;
+            font-size: 0.84rem;
+        }
+        .dtcs-kebab-menu .dropdown-item {
+            border-radius: 0.45rem;
+            padding: 0.45rem 0.7rem;
+            font-size: 0.83rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            white-space: nowrap;
+        }
+        .dtcs-kebab-menu .dropdown-item i {
+            width: 1rem;
+            text-align: center;
+            flex-shrink: 0;
+        }
+        .dtcs-kebab-menu form {
+            margin: 0;
+        }
+        .dtcs-kebab-menu .dropdown-divider {
+            margin: 0.3rem 0.25rem;
+        }
+        html[data-theme="dark"] .dtcs-kebab-btn,
+        html[data-bs-theme="dark"] .dtcs-kebab-btn {
+            color: #cbd5e1 !important;
+        }
+        html[data-theme="dark"] .dtcs-kebab-btn:hover,
+        html[data-theme="dark"] .dtcs-kebab-btn:focus,
+        html[data-theme="dark"] .dtcs-kebab-btn[aria-expanded="true"],
+        html[data-bs-theme="dark"] .dtcs-kebab-btn:hover,
+        html[data-bs-theme="dark"] .dtcs-kebab-btn:focus,
+        html[data-bs-theme="dark"] .dtcs-kebab-btn[aria-expanded="true"] {
+            background: rgba(20, 199, 154, 0.18) !important;
+            color: #5eead4 !important;
+            border-color: rgba(94, 234, 212, 0.32) !important;
+        }
+        html[data-theme="dark"] .dtcs-kebab-menu,
+        html[data-bs-theme="dark"] .dtcs-kebab-menu {
+            background-color: #161a1f !important;
+            border-color: #2b313a !important;
+            color: #f1f5f9 !important;
+        }
+        html[data-theme="dark"] .dtcs-kebab-menu .dropdown-item,
+        html[data-bs-theme="dark"] .dtcs-kebab-menu .dropdown-item {
+            color: #e2e8f0 !important;
+        }
+        html[data-theme="dark"] .dtcs-kebab-menu .dropdown-item:hover,
+        html[data-theme="dark"] .dtcs-kebab-menu .dropdown-item:focus,
+        html[data-bs-theme="dark"] .dtcs-kebab-menu .dropdown-item:active,
+        html[data-bs-theme="dark"] .dtcs-kebab-menu .dropdown-item:hover,
+        html[data-bs-theme="dark"] .dtcs-kebab-menu .dropdown-item:focus {
+            background-color: rgba(255, 255, 255, 0.08) !important;
+            color: #ffffff !important;
+        }
+        html[data-theme="dark"] .dtcs-kebab-menu .dropdown-item.text-danger,
+        html[data-bs-theme="dark"] .dtcs-kebab-menu .dropdown-item.text-danger {
+            color: #f87171 !important;
+        }
+        html[data-theme="dark"] .dtcs-kebab-menu .dropdown-divider,
+        html[data-bs-theme="dark"] .dtcs-kebab-menu .dropdown-divider {
+            border-top-color: #2b313a !important;
         }
 
         /* ── Table row action buttons ── */
@@ -3880,7 +3972,10 @@
                         $showSvgPulse = true;
                     }
                 @endphp
-                @if($showSvgPulse)
+                @if(!empty($dtcsSystemSettings['logo_path']))
+                    <img src="{{ route('branding.logo') }}" alt="{{ $dtcsSystemSettings['abbreviation'] ?? 'DTCS' }} Logo"
+                         style="width: 34px; height: 34px; border-radius: 8px; object-fit: contain; background: rgba(255,255,255,0.92); padding: 2px; flex-shrink: 0;">
+                @elseif($showSvgPulse)
                     <svg class="sb-pulse-icon" viewBox="0 0 34 34" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="flex-shrink: 0;">
                         <rect width="34" height="34" rx="8" fill="rgba(20,199,154,0.12)"/>
                         <polyline
@@ -3899,8 +3994,10 @@
                 @endif
                 <div class="sb-brand-text">
                     @php
+                        $sysAbbr = $dtcsSystemSettings['abbreviation'] ?? 'DTCS';
+                        $sysTitle = $dtcsSystemSettings['title'] ?? 'Diagnostics, Treatment & Clinical Services';
                         $roleTagline = '';
-                        $brandSuffix = 'DTCS';
+                        $brandSuffix = $sysAbbr;
                         $primaryRole = auth()->user()->primaryRole;
                         if ($primaryRole === 'super_admin') {
                             $roleTagline = 'Super Administrator';
@@ -3928,11 +4025,11 @@
                             $brandSuffix = 'DOC';
                         }
                     @endphp
-                    <h5 class="m-0">HIMS - {{ $brandSuffix }}</h5>
+                    <h5 class="m-0">{{ $sysAbbr }} - {{ $brandSuffix }}</h5>
                     @if($roleTagline)
                         <span class="brand-tagline" style="color: var(--signal); font-size: 0.72rem; font-weight: 600; display: block; margin-top: -1px; margin-bottom: 2px; text-transform: uppercase;">{{ $roleTagline }}</span>
                     @endif
-                    <small>Hospital Suite</small>
+                    <small class="d-block text-truncate" style="max-width: 155px;" title="{{ $sysTitle }}">{{ $sysTitle }}</small>
                 </div>
             </div>
 
@@ -4179,7 +4276,9 @@
                             }
                         } elseif ($radActive && !request()->routeIs('radiology.dashboard')) {
                             if (request()->routeIs('radiology.requests.*')) {
-                                $breadcrumbs[] = ['title' => 'Imaging Requests', 'url' => route('radiology.requests.index')];
+                                $breadcrumbs[] = ['title' => request('view') === 'tracking' ? 'Examination Worklist' : 'Imaging Requests', 'url' => route('radiology.requests.index', request('view') === 'tracking' ? ['view' => 'tracking'] : [])];
+                            } elseif (request()->routeIs('radiology.results.*')) {
+                                $breadcrumbs[] = ['title' => 'Radiology Results', 'url' => route('radiology.results.index')];
                             } elseif (request()->routeIs('radiology.reports.*')) {
                                 $breadcrumbs[] = ['title' => 'Reports', 'url' => route('radiology.reports.index')];
                             }
@@ -6029,6 +6128,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     {{-- Inactivity Session Lock & Warning Modal --}}
     @include('partials._session_lock_modal')
+
+    {{-- Global Secure Print & Encrypted Export Print Password Modal (Strictly Excluded on PMS Routes) --}}
+    @if(!request()->routeIs('pharmacy.*') && !request()->routeIs('reports.pharmacy.*'))
+        @include('partials._secure_export_modal')
+    @endif
 @endauth
 
 @stack('scripts')

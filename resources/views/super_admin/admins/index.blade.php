@@ -128,29 +128,43 @@
                                     @endif
                                 </td>
                                 <td class="pe-3 text-end">
-                                    @if($admin->trashed())
-                                        <button type="button" class="btn btn-sm btn-outline-success py-0 px-2" data-bs-toggle="modal" data-bs-target="#restoreModal-{{ $admin->id }}">
-                                            Restore
-                                        </button>
-                                    @else
-                                        @if($admin->isLockedOut())
-                                            <button type="button" class="btn btn-sm btn-outline-warning py-0 px-2 me-1" data-bs-toggle="modal" data-bs-target="#unlockModal-{{ $admin->id }}">
-                                                Unlock
-                                            </button>
+                                    <x-kebab-menu label="Actions for {{ $admin->name }}">
+                                        @if($admin->trashed())
+                                            <li>
+                                                <button type="button" class="dropdown-item text-success" data-bs-toggle="modal" data-bs-target="#restoreModal-{{ $admin->id }}">
+                                                    <i class="bi bi-arrow-counterclockwise"></i> Restore
+                                                </button>
+                                            </li>
+                                        @else
+                                            @if($admin->isLockedOut())
+                                                <li>
+                                                    <button type="button" class="dropdown-item text-warning" data-bs-toggle="modal" data-bs-target="#unlockModal-{{ $admin->id }}">
+                                                        <i class="bi bi-unlock"></i> Unlock
+                                                    </button>
+                                                </li>
+                                            @endif
+                                            @if($admin->id !== auth()->id())
+                                                <li>
+                                                    <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#statusModal-{{ $admin->id }}">
+                                                        <i class="bi {{ $admin->is_active ? 'bi-pause-circle text-warning' : 'bi-play-circle text-success' }}"></i> {{ $admin->is_active ? 'Deactivate' : 'Activate' }}
+                                                    </button>
+                                                </li>
+                                            @endif
+                                            <li>
+                                                <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#resetModal-{{ $admin->id }}">
+                                                    <i class="bi bi-key text-info"></i> Reset Password
+                                                </button>
+                                            </li>
+                                            @if($admin->id !== auth()->id())
+                                                <li><hr class="dropdown-divider"></li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#archiveModal-{{ $admin->id }}">
+                                                        <i class="bi bi-archive"></i> Archive
+                                                    </button>
+                                                </li>
+                                            @endif
                                         @endif
-
-                                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 me-1" data-bs-toggle="modal" data-bs-target="#statusModal-{{ $admin->id }}" {{ $admin->id === auth()->id() ? 'disabled' : '' }}>
-                                            {{ $admin->is_active ? 'Deactivate' : 'Activate' }}
-                                        </button>
-
-                                        <button type="button" class="btn btn-sm btn-outline-info py-0 px-2 me-1" data-bs-toggle="modal" data-bs-target="#resetModal-{{ $admin->id }}">
-                                            Reset PW
-                                        </button>
-
-                                        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" data-bs-toggle="modal" data-bs-target="#archiveModal-{{ $admin->id }}" {{ $admin->id === auth()->id() ? 'disabled' : '' }}>
-                                            Archive
-                                        </button>
-                                    @endif
+                                    </x-kebab-menu>
                                 </td>
                             </tr>
 

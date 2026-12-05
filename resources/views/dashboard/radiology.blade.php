@@ -16,7 +16,7 @@
         <div>
             <h1 class="pms-top-title">Radiology Workspace</h1>
             <p class="pms-top-sub">
-                End-to-end diagnostic imaging operations: request intake, scheduling, examination tracking, image upload, report encoding, approval, and release.
+                End-to-end diagnostic imaging operations: request intake, scheduling, examination worklist, image upload, findings encoding, approval, and report release.
             </p>
         </div>
     </div>
@@ -25,8 +25,13 @@
             <i class="bi bi-list-task me-1"></i>Radiology Requests
         </a>
         <a href="{{ route('radiology.requests.index', ['view' => 'tracking']) }}" class="btn btn-sm btn-outline-primary">
-            <i class="bi bi-activity me-1"></i>Examination Tracking
+            <i class="bi bi-clipboard2-pulse me-1"></i>Examination Worklist
         </a>
+        @if(Route::has('radiology.results.index'))
+            <a href="{{ route('radiology.results.index') }}" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-journal-medical me-1"></i>Radiology Results
+            </a>
+        @endif
         @if(Route::has('radiology.reports.index'))
             <a href="{{ route('radiology.reports.index') }}" class="btn btn-sm btn-outline-secondary">
                 <i class="bi bi-file-earmark-medical me-1"></i>Radiology Reports

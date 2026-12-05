@@ -2,13 +2,28 @@
 
 namespace App\Http\Requests;
 
+use App\Models\RadiologyReport;
 use App\Models\RadiologyRequest;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreRadiologyReportRequest extends FormRequest
 {
-    public function authorize(): bool { return true; }
+    public function authorize(): bool
+    {
+        if ($this->isMethod('post')) {
+            return (bool) $this->user()?->can('create', RadiologyReport::class);
+        }
+
+        if ($this->isMethod('put') || $this->isMethod('patch')) {
+            $report = $this->route('radiologyReport');
+            if ($report) {
+                return (bool) $this->user()?->can('update', $report);
+            }
+        }
+
+        return true;
+    }
 
     public function rules(): array
     {

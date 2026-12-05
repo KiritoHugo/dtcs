@@ -82,7 +82,8 @@ class PatientAuthorizationTest extends TestCase
 
         $this->actingAs($admin)->get(route('patients.index'))->assertStatus(200);
         $this->actingAs($admin)->get(route('patients.show', $patient))->assertStatus(200);
-        $this->actingAs($admin)->delete(route('patients.destroy', $patient))->assertRedirect(route('patients.index'));
+        // Admin Patient Directory access is strictly read-only (no delete/archive)
+        $this->actingAs($admin)->delete(route('patients.destroy', $patient))->assertStatus(403);
     }
 
     // ──────────────────────────── Doctor Tests ────────────────────────────

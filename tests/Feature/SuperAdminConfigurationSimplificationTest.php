@@ -69,12 +69,24 @@ class SuperAdminConfigurationSimplificationTest extends TestCase
         $response = $this->actingAs($superAdmin)->get(route('super-admin.dashboard'));
         $response->assertStatus(200);
 
-        // Retained approved configuration menus
-        $response->assertSeeText('DEPARTMENTS & SERVICES');
-        $response->assertSeeText('Department Management');
-        $response->assertSeeText('Diagnostic Services Configuration');
+        // Restructured Super Admin navigation groups & system governance items
+        $response->assertSeeText('SYSTEM MONITORING');
+        $response->assertSeeText('Subsystem Health Monitoring');
+        $response->assertSeeText('System Performance');
+        $response->assertSeeText('Database Monitoring');
+        $response->assertSeeText('Integration Monitoring');
+        $response->assertSeeText('MONITORING & AUDIT');
+        $response->assertSeeText('System Analytics');
+        $response->assertSeeText('Audit Logs');
+        $response->assertSeeText('SYSTEM & SECURITY');
+        $response->assertSeeText('Security Settings');
+        $response->assertSeeText('Backup & Recovery');
+        $response->assertSeeText('System Settings');
 
         // Removed / decoupled menus
+        $response->assertDontSeeText('DEPARTMENTS & SERVICES');
+        $response->assertDontSeeText('Department Management');
+        $response->assertDontSeeText('Diagnostic Services Configuration');
         $response->assertDontSeeText('Service Catalog & Pricing');
         $response->assertDontSeeText('Clinical Services Configuration');
         $response->assertDontSeeText('Treatment Services Configuration');
@@ -196,13 +208,27 @@ class SuperAdminConfigurationSimplificationTest extends TestCase
         $activeTestIdsBefore = LabTest::where('is_active', true)->pluck('id')->all();
         $this->assertContains($labTest->id, $activeTestIdsBefore);
 
-        // Super Admin updates price and deactivates the test
-        $response = $this->actingAs($superAdmin)->patch(
+        // Super Admin is blocked from operational LIS pricing/lifecycle writes (Admin owns operational pricing)
+        $this->actingAs($superAdmin)->patch(
             route('super-admin.catalog.lab-tests.lifecycle', $labTest),
             [
                 'base_price' => 495.50,
                 'status'     => 'inactive',
-                'reason'     => 'Reagent shortage transition to alternate analyzer',
+                'reason'     => 'Unauthorized Super Admin operational pricing attempt',
+            ]
+        )->assertStatus(403);
+
+        // Admin updates price and deactivates the test via operational pricing management
+        $admin = $this->createUser('admin', 'Administration');
+        $response = $this->actingAs($admin)->put(
+            route('admin.pricing.lab-tests.update', $labTest),
+            [
+                'price'                => 495.50,
+                'stat_surcharge'       => 100.00,
+                'emergency_surcharge'  => 150.00,
+                'price_effective_date' => now()->toDateString(),
+                'status'               => 'inactive',
+                'reason'               => 'Reagent shortage transition to alternate analyzer',
             ]
         );
         $response->assertSessionHas('success');
@@ -225,7 +251,7 @@ class SuperAdminConfigurationSimplificationTest extends TestCase
             ->latest('id')
             ->first();
         $this->assertNotNull($history);
-        $this->assertEquals('inactive', $history->action);
+        $this->assertEquals('pricing_updated', $history->action);
         $this->assertEquals('Reagent shortage transition to alternate analyzer', $history->reason);
 
         // Future orders: test is excluded from active ordering query
@@ -263,12 +289,12 @@ class SuperAdminConfigurationSimplificationTest extends TestCase
             ]
         );
 
-        // LIS Tab view
+        // LIS Tab view (read-only for Super Admin; operational pricing managed by Admin)
         $labResponse = $this->actingAs($superAdmin)->get(route('super-admin.services.diagnostic', ['tab' => 'laboratory']));
         $labResponse->assertStatus(200);
         $labResponse->assertSeeText('Laboratory Diagnostic Tests (LIS)');
         $labResponse->assertSeeText('Live LIS & RIS Operational Data');
-        $labResponse->assertSeeText('Price & Lifecycle');
+        $labResponse->assertSeeText('Admin Managed');
 
         // RIS Tab view
         $risResponse = $this->actingAs($superAdmin)->get(route('super-admin.services.diagnostic', ['tab' => 'radiology']));

@@ -22,6 +22,13 @@
         <div class="card mb-3">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span><i class="bi bi-info-circle me-2"></i>Laboratory Request Information</span>
+                @include('partials._secure_export_actions', [
+                    'resourceType' => 'lab_request',
+                    'resourceId'   => $labRequest->id,
+                    'label'        => 'Lab Request — ' . $labRequest->request_no,
+                    'printLabel'   => 'Print Lab Request',
+                    'menuLabel'    => 'Lab Request Actions',
+                ])
             </div>
             <div class="card-body">
                 <dl class="row mb-0 small">
@@ -31,8 +38,30 @@
                     <dt class="col-5 text-muted">Doctor</dt><dd class="col-7">{{ $labRequest->doctor?->name ?? 'Unassigned Doctor' }}</dd>
                     <dt class="col-5 text-muted">Requested Tests</dt><dd class="col-7"><span class="badge bg-info text-dark">{{ $labRequest->items->count() }} test(s)</span></dd>
                     <dt class="col-5 text-muted">Priority</dt>
-                    <dd class="col-7"><span class="badge bg-{{ $labRequest->priority==='STAT'?'danger':($labRequest->priority==='Urgent'?'warning text-dark':'secondary') }}">{{ $labRequest->priority }}</span></dd>
-                    <dt class="col-5 text-muted">Request Status</dt><dd class="col-7"><span class="badge bg-{{ $labRequest->statusBadge }}">{{ $labRequest->status }}</span></dd>
+                    <dd class="col-7"><span class="badge bg-{{ in_array($labRequest->priority, ['STAT', 'Emergency'], true) ? 'danger' : ($labRequest->priority === 'Urgent' ? 'warning text-dark' : 'secondary') }}">{{ $labRequest->priority }}</span></dd>
+                    <dt class="col-5 text-muted">Clinical Status</dt><dd class="col-7"><span class="badge bg-{{ $labRequest->statusBadge }}">{{ $labRequest->status }}</span></dd>
+                    <dt class="col-5 text-muted">Financial Status</dt>
+                    <dd class="col-7">
+                        <span class="badge {{ $labRequest->financial_status_badge_class }}">{{ $labRequest->financial_status ?? 'Unpaid' }}</span>
+                        <span class="badge bg-light text-secondary border ms-1">{{ $labRequest->billing_mode ?? ($labRequest->patient?->patient_type ?? 'Outpatient') }}</span>
+                        @if($labRequest->emergency_billing_exception)
+                            <div class="mt-1"><span class="badge bg-danger-subtle text-danger border border-danger-subtle">Emergency Billing Exception</span></div>
+                        @endif
+                        @if($labRequest->external_billing_reference)
+                            <div class="text-muted font-monospace mt-1" style="font-size: 0.72rem;">Ref: {{ $labRequest->external_billing_reference }}</div>
+                        @endif
+                    </dd>
+                    @if((float) ($labRequest->total_amount ?? 0) > 0)
+                        <dt class="col-5 text-muted">Order Charges</dt>
+                        <dd class="col-7">
+                            <span class="font-monospace fw-bold text-success">₱{{ number_format((float) $labRequest->total_amount, 2) }}</span>
+                            @if((float) ($labRequest->surcharge_amount ?? 0) > 0)
+                                <div class="text-muted" style="font-size: 0.72rem;">
+                                    Base ₱{{ number_format((float) $labRequest->subtotal_amount, 2) }} + Surcharge ₱{{ number_format((float) $labRequest->surcharge_amount, 2) }}
+                                </div>
+                            @endif
+                        </dd>
+                    @endif
                     <dt class="col-5 text-muted">Request Date</dt><dd class="col-7">{{ $labRequest->requested_at?->format('M d, Y H:i') ?? 'N/A' }}</dd>
                     @if($labRequest->clinical_notes)<dt class="col-5 text-muted">Clinical Notes</dt><dd class="col-7">{{ $labRequest->clinical_notes }}</dd>@endif
                 </dl>
@@ -43,7 +72,6 @@
             @if($labRequest->status === 'Pending' && auth()->user()?->hasRole('doctor'))
                 <a href="{{ route('lab.requests.edit', $labRequest) }}" class="btn btn-outline-warning"><i class="bi bi-pencil me-1"></i>Edit Request</a>
             @endif
-            <a href="{{ route('lab.requests.print', ['labRequest' => $labRequest]) }}" target="_blank" class="btn btn-outline-secondary"><i class="bi bi-printer me-1"></i>Print Report</a>
             <a href="{{ route('lab.requests.index') }}" class="btn btn-outline-primary"><i class="bi bi-arrow-left me-1"></i>Back to List</a>
         </div>
     </div>

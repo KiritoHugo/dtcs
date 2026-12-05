@@ -26,9 +26,10 @@ class EnsureSingleSessionActive
             /** @var \App\Models\User $user */
             $user             = Auth::user();
             $currentSessionId = $request->session()->getId();
+            $singleSessionOn  = (bool) app(\App\Services\Settings\SettingsService::class)->get('system.single_session_enabled', true);
 
-            // If the user's registered active_session_id does not match this session ID
-            if ($user->active_session_id !== null && $user->active_session_id !== $currentSessionId) {
+            // If single-session enforcement is enabled and registered active_session_id does not match
+            if ($singleSessionOn && $user->active_session_id !== null && $user->active_session_id !== $currentSessionId) {
                 Auth::guard('web')->logout();
 
                 $request->session()->invalidate();

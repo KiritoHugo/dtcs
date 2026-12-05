@@ -567,6 +567,11 @@
             </div>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
+            @include('partials._secure_export_actions', [
+                'resourceType' => 'surgery_schedule',
+                'resourceId'   => $surgerySchedule->id,
+                'label'        => 'Surgery Schedule — ' . ($req->request_no ?? ('Schedule #' . $surgerySchedule->id)),
+            ])
             <span class="ssd-pill {{ $statusPill }}">
                 <i class="bi bi-circle-fill" style="font-size: 0.48rem;"></i> {{ $surgerySchedule->status }}
             </span>
@@ -1279,7 +1284,12 @@
                         </div>
                     @endif
 
-                    @if($appStatus === 'Rejected' && auth()->user()?->hasRole('admin'))
+                    @if($appStatus === 'Approved' && auth()->user()?->hasRole('admin'))
+                        <div class="alert alert-success py-2 px-3 small mb-3" style="border-radius: 0.75rem;">
+                            <i class="bi bi-check-circle-fill me-1"></i>
+                            This OR schedule has been <strong>Approved</strong> and is locked against duplicate approval.
+                        </div>
+                    @elseif($appStatus === 'Rejected' && auth()->user()?->hasRole('admin'))
                         <div class="alert alert-secondary py-2 px-3 small mb-3" style="border-radius: 0.75rem;">
                             <i class="bi bi-lock me-1"></i>
                             This schedule has been <strong>Rejected</strong>. It cannot be approved until the OR Coordinator edits and resubmits an updated schedule.
@@ -1372,10 +1382,17 @@
 
             {{-- 6. Bottom 4-Tile Action Dock (Reference Match) --}}
             <div class="ssd-action-grid">
-                <a href="{{ route('surgery.schedules.print', $surgerySchedule) }}" target="_blank" class="ssd-action-tile">
+                <button type="button"
+                        class="ssd-action-tile"
+                        data-secure-export-trigger="1"
+                        data-resource-type="surgery_schedule"
+                        data-resource-id="{{ $surgerySchedule->id }}"
+                        data-export-format="print"
+                        data-export-label="Surgery Schedule — {{ $req->request_no ?? ('Schedule #' . $surgerySchedule->id) }}"
+                        data-export-filters="{}">
                     <i class="bi bi-printer"></i>
                     <span>Print<br>Schedule</span>
-                </a>
+                </button>
 
                 @can('postpone', $surgerySchedule)
                     <button type="button" class="ssd-action-tile" data-bs-toggle="modal" data-bs-target="#postponeScheduleModal">

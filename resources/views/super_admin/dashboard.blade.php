@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Master System Authority Dashboard')
-@section('page-title', 'Super Admin — Master System Authority')
+@section('title', 'System Administration & Analytics Dashboard')
+@section('page-title', 'Super Admin — System Administration & Analytics')
 
 @section('breadcrumb')
     <li class="breadcrumb-item active" aria-current="page">Super Admin Dashboard</li>
@@ -9,301 +9,914 @@
 
 @push('styles')
 <style>
-    .sa-shortcut-tile {
-        transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
-        border: 1px solid var(--line, #e2e8f0);
-        background: var(--card, #ffffff);
-        text-decoration: none !important;
+    /* ════════════════════════════════════════════════════════════════════════
+       SUPER ADMIN ANALYTICS DASHBOARD — DTCS PLATFORM GOVERNANCE SYSTEM
+       Palette: Deep Navy, Teal, Slate, Charcoal | Muted Semantic Accents
+       Dark Mode: Neutral Dark/Black Surfaces (Zero Green Backgrounds/Borders)
+    ════════════════════════════════════════════════════════════════════════ */
+    .sa-dash {
+        --sa-navy: #0f172a;
+        --sa-teal: #0f766e;
+        --sa-slate: #475569;
+        --sa-muted: #64748b;
+        --sa-surface: #ffffff;
+        --sa-surface-alt: #f8fafc;
+        --sa-border: #e2e8f0;
+        --sa-text: #0f172a;
+        --sa-healthy: #15803d;
+        --sa-healthy-bg: #f0fdf4;
+        --sa-healthy-border: #bbf7d0;
+        --sa-warning: #b45309;
+        --sa-warning-bg: #fffbeb;
+        --sa-warning-border: #fde68a;
+        --sa-critical: #b91c1c;
+        --sa-critical-bg: #fef2f2;
+        --sa-critical-border: #fecaca;
+        --sa-neutral-bg: #f1f5f9;
+        --sa-neutral-border: #cbd5e1;
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+        min-width: 0;
+        overflow-x: hidden;
     }
-    .sa-shortcut-tile:hover {
-        border-color: #0d9488 !important;
-        box-shadow: 0 4px 12px rgba(13, 148, 136, 0.12) !important;
-        transform: translateY(-2px);
+
+    html[data-theme="dark"] .sa-dash,
+    html[data-bs-theme="dark"] .sa-dash {
+        --sa-navy: #f1f5f9;
+        --sa-teal: #2dd4bf;
+        --sa-slate: #94a3b8;
+        --sa-muted: #9ca3af;
+        --sa-surface: #111827;
+        --sa-surface-alt: #1f2937;
+        --sa-border: #2b3545;
+        --sa-text: #f3f4f6;
+        --sa-healthy: #4ade80;
+        --sa-healthy-bg: rgba(34, 197, 94, 0.14);
+        --sa-healthy-border: rgba(34, 197, 94, 0.30);
+        --sa-warning: #fbbf24;
+        --sa-warning-bg: rgba(245, 158, 11, 0.14);
+        --sa-warning-border: rgba(245, 158, 11, 0.30);
+        --sa-critical: #f87171;
+        --sa-critical-bg: rgba(239, 68, 68, 0.14);
+        --sa-critical-border: rgba(239, 68, 68, 0.30);
+        --sa-neutral-bg: #1f2937;
+        --sa-neutral-border: #374151;
     }
-    html[data-theme="dark"] .bg-white,
-    html[data-theme="dark"] .card-header.bg-white {
-        background-color: var(--card, #111827) !important;
-        border-color: var(--line, #374151) !important;
+
+    .sa-card {
+        background: var(--sa-surface);
+        border: 1px solid var(--sa-border);
+        border-radius: 0.75rem;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        min-width: 0;
     }
-    html[data-theme="dark"] .text-dark {
-        color: #f9fafb !important;
+
+    .sa-card-header {
+        padding: 0.95rem 1.15rem;
+        border-bottom: 1px solid var(--sa-border);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem 1rem;
+    }
+
+    .sa-card-title {
+        font-size: 0.92rem;
+        font-weight: 700;
+        color: var(--sa-text);
+        margin: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+    }
+
+    .sa-card-sub {
+        font-size: 0.76rem;
+        color: var(--sa-muted);
+        margin: 0.15rem 0 0;
+    }
+
+    .sa-card-body {
+        padding: 1rem 1.15rem;
+    }
+
+    /* Top Header & Reusable Date Filter Bar */
+    .sa-header-bar {
+        padding: 1rem 1.25rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+    }
+
+    .sa-header-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem 1.25rem;
+    }
+
+    .sa-header-title {
+        font-size: 1.15rem;
+        font-weight: 700;
+        color: var(--sa-text);
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .sa-header-sub {
+        font-size: 0.8rem;
+        color: var(--sa-muted);
+        margin: 0.2rem 0 0;
+    }
+
+    .sa-filter-strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem 1rem;
+        padding-top: 0.75rem;
+        border-top: 1px solid var(--sa-border);
+    }
+
+    /* Section A — Uniform 6-Scorecard Responsive Grid */
+    .sa-scorecard-grid {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 0.85rem;
+    }
+
+    @media (max-width: 1399.98px) {
+        .sa-scorecard-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 767.98px) {
+        .sa-scorecard-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 479.98px) {
+        .sa-scorecard-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .sa-scorecard {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 0.95rem 1rem;
+        background: var(--sa-surface);
+        border: 1px solid var(--sa-border);
+        border-radius: 0.75rem;
+        text-decoration: none;
+        color: inherit;
+        min-height: 142px;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .sa-scorecard:hover {
+        border-color: var(--sa-teal);
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+        color: inherit;
+    }
+
+    .sa-scorecard-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-bottom: 0.45rem;
+    }
+
+    .sa-scorecard-label {
+        font-size: 0.74rem;
+        font-weight: 600;
+        color: var(--sa-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        line-height: 1.25;
+    }
+
+    .sa-scorecard-icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 0.5rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.95rem;
+        flex-shrink: 0;
+        background: var(--sa-neutral-bg);
+        color: var(--sa-slate);
+    }
+
+    .sa-scorecard-icon.tone-navy     { background: rgba(15, 23, 42, 0.08); color: #1e293b; }
+    .sa-scorecard-icon.tone-healthy  { background: var(--sa-healthy-bg); color: var(--sa-healthy); }
+    .sa-scorecard-icon.tone-warning  { background: var(--sa-warning-bg); color: var(--sa-warning); }
+    .sa-scorecard-icon.tone-critical { background: var(--sa-critical-bg); color: var(--sa-critical); }
+
+    html[data-theme="dark"] .sa-scorecard-icon.tone-navy,
+    html[data-bs-theme="dark"] .sa-scorecard-icon.tone-navy {
+        background: rgba(148, 163, 184, 0.15);
+        color: #e2e8f0;
+    }
+
+    .sa-scorecard-value {
+        font-size: 1.55rem;
+        font-weight: 700;
+        font-family: var(--font-mono, monospace);
+        color: var(--sa-text);
+        line-height: 1.2;
+        margin-bottom: 0.25rem;
+    }
+
+    .sa-scorecard-desc {
+        font-size: 0.73rem;
+        color: var(--sa-muted);
+        line-height: 1.3;
+        margin-bottom: 0.45rem;
+    }
+
+    .sa-scorecard-trend {
+        font-size: 0.71rem;
+        font-weight: 600;
+        color: var(--sa-slate);
+        padding-top: 0.35rem;
+        border-top: 1px solid var(--sa-border);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* Semantic Status Pills */
+    .sa-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.2rem 0.55rem;
+        border-radius: 9999px;
+        font-size: 0.72rem;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+    .sa-pill-healthy  { background: var(--sa-healthy-bg);  color: var(--sa-healthy);  border: 1px solid var(--sa-healthy-border); }
+    .sa-pill-warning  { background: var(--sa-warning-bg);  color: var(--sa-warning);  border: 1px solid var(--sa-warning-border); }
+    .sa-pill-critical { background: var(--sa-critical-bg); color: var(--sa-critical); border: 1px solid var(--sa-critical-border); }
+    .sa-pill-neutral  { background: var(--sa-neutral-bg);  color: var(--sa-slate);    border: 1px solid var(--sa-neutral-border); }
+
+    /* Section E — 5 Subsystem Health Cards */
+    .sa-subsystem-grid {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.85rem;
+    }
+
+    @media (max-width: 1399.98px) {
+        .sa-subsystem-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 767.98px) {
+        .sa-subsystem-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .sa-sub-card {
+        background: var(--sa-surface-alt);
+        border: 1px solid var(--sa-border);
+        border-radius: 0.65rem;
+        padding: 0.85rem 0.95rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 0.55rem;
+        min-width: 0;
+    }
+
+    .sa-kv-line {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.75rem;
+    }
+
+    .sa-kv-line span:first-child {
+        color: var(--sa-muted);
+    }
+
+    .sa-kv-line span:last-child {
+        color: var(--sa-text);
+        font-weight: 600;
+        text-align: right;
+    }
+
+    /* Section F — Technical Performance Tiles */
+    .sa-perf-grid {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.75rem;
+    }
+
+    @media (max-width: 1199.98px) {
+        .sa-perf-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 575.98px) {
+        .sa-perf-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .sa-perf-tile {
+        background: var(--sa-surface-alt);
+        border: 1px solid var(--sa-border);
+        border-radius: 0.65rem;
+        padding: 0.8rem 0.9rem;
+    }
+
+    /* Charts & Empty State */
+    .sa-chart-box {
+        position: relative;
+        height: 250px;
+        width: 100%;
+    }
+
+    .sa-empty-chart {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 1rem;
+        background: var(--sa-surface-alt);
+        border: 1px dashed var(--sa-border);
+        border-radius: 0.5rem;
+        color: var(--sa-muted);
+        font-size: 0.8rem;
+    }
+
+    /* Skeleton loading overlay for async date-filter refresh */
+    .sa-loading-target {
+        position: relative;
+        transition: opacity 0.15s ease;
+    }
+
+    .sa-dash.is-loading .sa-loading-target {
+        opacity: 0.45;
+        pointer-events: none;
+    }
+
+    .sa-skeleton-bar {
+        display: none;
+        height: 3px;
+        width: 100%;
+        background: linear-gradient(90deg, transparent, var(--sa-teal), transparent);
+        background-size: 200% 100%;
+        animation: saPulse 1.1s linear infinite;
+        border-radius: 999px;
+    }
+
+    .sa-dash.is-loading .sa-skeleton-bar {
+        display: block;
+    }
+
+    @keyframes saPulse {
+        0% { background-position: 200% 0; }
+        100% { background-position: -200% 0; }
+    }
+
+    /* Dark-mode safe table styling */
+    .sa-dash .table thead th {
+        background: var(--sa-surface-alt) !important;
+        color: var(--sa-muted) !important;
+        border-bottom-color: var(--sa-border) !important;
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        white-space: nowrap;
+    }
+
+    .sa-dash .table tbody td {
+        color: var(--sa-text);
+        border-bottom-color: var(--sa-border);
+        background: transparent !important;
+        font-size: 0.8rem;
+        vertical-align: middle;
     }
 </style>
 @endpush
 
 @section('content')
-<div class="container-fluid px-0">
-    {{-- Top Governance Hero Bar (Pharmacy Style) --}}
-    <div class="pms-hero-banner">
-        <div class="pms-top-left">
-            <div class="pms-top-icon">
-                <i class="bi bi-shield-check"></i>
-            </div>
+@php
+    $window        = $dashboard['window'];
+    $scorecards    = $dashboard['scorecards'];
+    $usage         = $dashboard['usageTrends'];
+    $security      = $dashboard['securityAnalytics'];
+    $subActivity   = $dashboard['subsystemActivity'];
+    $subHealth     = $dashboard['subsystemHealth'];
+    $performance   = $dashboard['performance'];
+    $backup        = $dashboard['backupStatus'];
+    $activities    = $dashboard['recentSystemActivities'];
+    $statusBadgeFor = function (string $status): string {
+        return match ($status) {
+            'Operational', 'Healthy', 'Connected', 'success', 'completed', 'SUCCESS' => 'sa-pill-healthy',
+            'Degraded', 'running', 'validating', 'WARNING'                           => 'sa-pill-warning',
+            'Unavailable', 'Connection Error', 'failed', 'FAILED', 'BLOCKED', 'blocked' => 'sa-pill-critical',
+            default                                                                   => 'sa-pill-neutral',
+        };
+    };
+@endphp
+
+<div class="sa-dash" id="saDashboardRoot" data-analytics-url="{{ route('super-admin.dashboard.analytics') }}">
+
+    {{-- ══════════════════════════════════════════════════════════════════════
+         TOP BAR & REUSABLE ANALYTICS DATE FILTER
+    ══════════════════════════════════════════════════════════════════════ --}}
+    <div class="sa-card sa-header-bar">
+        <div class="sa-header-top">
             <div>
-                <h1 class="pms-top-title">Master System Governance Scope</h1>
-                <p class="pms-top-sub">
-                    Super Administrator possesses master authority over system security, role structures, and master catalogs. Clinical workflows and patient master records remain strictly governed by clinical personnel.
+                <h1 class="sa-header-title">
+                    <i class="bi bi-shield-check" style="color: var(--sa-teal);"></i>
+                    <span>System Administration &amp; Analytics Dashboard</span>
+                </h1>
+                <p class="sa-header-sub">
+                    Platform governance, authentication telemetry, subsystem health, performance, and backup verification ·
+                    Reporting Window: <strong id="saWindowLabel">{{ $window['label'] }}</strong>
+                    ({{ $window['timezone'] }}) · Updated <span id="saGeneratedAt">{{ $dashboard['generated_at'] }}</span>
                 </p>
             </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ route('super-admin.users.index') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-people me-1"></i>User Management
+                </a>
+                <a href="{{ route('admin.roles.index') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-shield-lock me-1"></i>Roles &amp; Permissions
+                </a>
+                <a href="{{ route('super-admin.audit-vault.index') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-journal-check me-1"></i>Audit Logs
+                </a>
+            </div>
         </div>
-        <div class="pms-top-actions">
-            <a href="{{ route('super-admin.users.index') }}" class="btn btn-sm btn-primary">
-                <i class="bi bi-people me-1"></i>User Management
+
+        <div class="sa-filter-strip">
+            <div class="btn-group btn-group-sm" role="group" aria-label="Dashboard reporting date range">
+                <a href="{{ route('super-admin.dashboard', ['range' => 'today']) }}"
+                   data-range="today"
+                   class="btn sa-range-btn {{ $window['range'] === 'today' ? 'btn-dark' : 'btn-outline-secondary' }}">Today</a>
+                <a href="{{ route('super-admin.dashboard', ['range' => '7d']) }}"
+                   data-range="7d"
+                   class="btn sa-range-btn {{ $window['range'] === '7d' ? 'btn-dark' : 'btn-outline-secondary' }}">Last 7 Days</a>
+                <a href="{{ route('super-admin.dashboard', ['range' => '30d']) }}"
+                   data-range="30d"
+                   class="btn sa-range-btn {{ $window['range'] === '30d' ? 'btn-dark' : 'btn-outline-secondary' }}">Last 30 Days</a>
+            </div>
+
+            <form id="saCustomRangeForm" method="GET" action="{{ route('super-admin.dashboard') }}" class="d-flex flex-wrap align-items-center gap-2">
+                <input type="hidden" name="range" value="custom">
+                <label for="saDateFrom" class="small text-muted fw-semibold mb-0">Custom:</label>
+                <input type="date" id="saDateFrom" name="date_from" value="{{ $window['date_from'] }}" class="form-control form-control-sm" style="width: 145px;" aria-label="Start date">
+                <span class="small text-muted">to</span>
+                <input type="date" id="saDateTo" name="date_to" value="{{ $window['date_to'] }}" class="form-control form-control-sm" style="width: 145px;" aria-label="End date">
+                <button type="submit" class="btn btn-sm btn-primary">Apply</button>
+            </form>
+        </div>
+
+        <div class="sa-skeleton-bar" aria-hidden="true"></div>
+
+        <div id="saFilterErrorAlert" class="alert alert-warning py-2 px-3 small mb-0 {{ $filterError ? '' : 'd-none' }}" role="alert">
+            <i class="bi bi-exclamation-triangle me-1"></i>
+            <span id="saFilterErrorText">{{ $filterError }}</span>
+        </div>
+    </div>
+
+    {{-- ══════════════════════════════════════════════════════════════════════
+         SECTION A — SYSTEM SCORECARDS (6 Cards)
+    ══════════════════════════════════════════════════════════════════════ --}}
+    <div class="sa-scorecard-grid sa-loading-target" aria-label="System scorecards">
+        @foreach($scorecards as $key => $card)
+            <a href="{{ $card['route'] }}" class="sa-scorecard" data-scorecard="{{ $key }}">
+                <div>
+                    <div class="sa-scorecard-top">
+                        <span class="sa-scorecard-label">{{ $card['label'] }}</span>
+                        <span class="sa-scorecard-icon tone-{{ $card['tone'] }}">
+                            <i class="bi {{ $card['icon'] }}"></i>
+                        </span>
+                    </div>
+                    <div class="sa-scorecard-value" data-sc-value="{{ $key }}">{{ $card['display'] }}</div>
+                    <div class="sa-scorecard-desc" data-sc-desc="{{ $key }}">{{ $card['description'] }}</div>
+                </div>
+                <div class="sa-scorecard-trend" data-sc-trend="{{ $key }}">{{ $card['trend'] }}</div>
             </a>
-            <a href="{{ route('super-admin.settings.index') }}" class="btn btn-sm btn-outline-primary">
-                <i class="bi bi-shield-lock me-1"></i>Security Settings
-            </a>
-        </div>
+        @endforeach
     </div>
 
     {{-- ══════════════════════════════════════════════════════════════════════
-         1. PRIMARY SYSTEM ADMINISTRATION SCORECARDS (6 Pastel Cards)
-         ══════════════════════════════════════════════════════════════════════ --}}
-    <div class="pms-kpi-grid">
-        <a href="{{ route('super-admin.users.index') }}" class="pms-kpi-card tone-cyan">
-            <div>
-                <div class="pms-kpi-icon tone-cyan"><i class="bi bi-people-fill"></i></div>
-                <div class="pms-kpi-label">Total DTCS Accounts</div>
-                <div class="pms-kpi-value">{{ number_format($accountStats['total_accounts']) }}</div>
-            </div>
-            <span class="pms-kpi-link tone-cyan">All Registered Users <i class="bi bi-arrow-right"></i></span>
-        </a>
-
-        <a href="{{ route('super-admin.users.index', ['status' => 'active']) }}" class="pms-kpi-card tone-green">
-            <div>
-                <div class="pms-kpi-icon tone-green"><i class="bi bi-person-check-fill"></i></div>
-                <div class="pms-kpi-label">Active Accounts</div>
-                <div class="pms-kpi-value">{{ number_format($accountStats['active']) }}</div>
-            </div>
-            <span class="pms-kpi-link tone-green">Enabled &amp; Unlocked <i class="bi bi-arrow-right"></i></span>
-        </a>
-
-        <a href="{{ route('super-admin.users.index', ['status' => 'inactive']) }}" class="pms-kpi-card tone-slate">
-            <div>
-                <div class="pms-kpi-icon tone-slate"><i class="bi bi-person-dash-fill"></i></div>
-                <div class="pms-kpi-label">Inactive Accounts</div>
-                <div class="pms-kpi-value">{{ number_format($accountStats['inactive']) }}</div>
-            </div>
-            <span class="pms-kpi-link tone-slate">Deactivated Users <i class="bi bi-arrow-right"></i></span>
-        </a>
-
-        <a href="{{ route('super-admin.users.index', ['status' => 'locked']) }}" class="pms-kpi-card tone-red">
-            <div>
-                <div class="pms-kpi-icon tone-red"><i class="bi bi-lock-fill"></i></div>
-                <div class="pms-kpi-label">Locked Accounts</div>
-                <div class="pms-kpi-value">{{ number_format($accountStats['locked']) }}</div>
-            </div>
-            <span class="pms-kpi-link tone-red">Security Lockouts <i class="bi bi-arrow-right"></i></span>
-        </a>
-
-        <a href="{{ route('super-admin.departments.index') }}" class="pms-kpi-card tone-blue">
-            <div>
-                <div class="pms-kpi-icon tone-blue"><i class="bi bi-grid-3x3-gap-fill"></i></div>
-                <div class="pms-kpi-label">Total DTCS Modules</div>
-                <div class="pms-kpi-value">{{ number_format($accountStats['total_modules']) }}</div>
-            </div>
-            <span class="pms-kpi-link tone-blue">LIS, RIS, PMS, SORS, DNMS <i class="bi bi-arrow-right"></i></span>
-        </a>
-
-        <a href="{{ route('super-admin.audit-vault.index') }}" class="pms-kpi-card tone-amber">
-            <div>
-                <div class="pms-kpi-icon tone-amber"><i class="bi bi-shield-exclamation"></i></div>
-                <div class="pms-kpi-label">Security Alerts</div>
-                <div class="pms-kpi-value">{{ number_format($accountStats['security_alerts']) }}</div>
-            </div>
-            <span class="pms-kpi-link tone-amber">24h Security Watch <i class="bi bi-arrow-right"></i></span>
-        </a>
-    </div>
-
-    {{-- ══════════════════════════════════════════════════════════════════════
-         2. TOP-LEVEL ACCOUNT HIERARCHY (6 Pastel Cards)
-         ══════════════════════════════════════════════════════════════════════ --}}
-    <div class="pms-section-head">
-        <h6 class="pms-section-title"><i class="bi bi-diagram-3 text-primary"></i>User Account Hierarchy</h6>
-        <p class="pms-section-sub">Account distribution across DTCS governance, clinical, and patient layers</p>
-    </div>
-    <div class="pms-kpi-grid">
-        <div class="pms-kpi-card tone-slate">
-            <div>
-                <div class="pms-kpi-icon tone-slate"><i class="bi bi-shield-shaded"></i></div>
-                <div class="pms-kpi-label">Super Admin</div>
-                <div class="pms-kpi-value">{{ $accountStats['super_admin'] }}</div>
-            </div>
-            <span class="pms-kpi-link tone-slate">Master Authority</span>
-        </div>
-
-        <a href="{{ route('super-admin.admins.index') }}" class="pms-kpi-card tone-blue">
-            <div>
-                <div class="pms-kpi-icon tone-blue"><i class="bi bi-person-gear"></i></div>
-                <div class="pms-kpi-label">Administrators</div>
-                <div class="pms-kpi-value">{{ $accountStats['admin'] }}</div>
-            </div>
-            <span class="pms-kpi-link tone-blue">Manage Admins <i class="bi bi-arrow-right"></i></span>
-        </a>
-
-        <div class="pms-kpi-card tone-cyan">
-            <div>
-                <div class="pms-kpi-icon tone-cyan"><i class="bi bi-person-badge"></i></div>
-                <div class="pms-kpi-label">Doctors</div>
-                <div class="pms-kpi-value">{{ $accountStats['doctor'] }}</div>
-            </div>
-            <span class="pms-kpi-link tone-cyan">Clinicians</span>
-        </div>
-
-        <div class="pms-kpi-card tone-green">
-            <div>
-                <div class="pms-kpi-icon tone-green"><i class="bi bi-people"></i></div>
-                <div class="pms-kpi-label">Clinical Staff</div>
-                <div class="pms-kpi-value">{{ $accountStats['staff'] }}</div>
-            </div>
-            <span class="pms-kpi-link tone-green">LIS/RIS/PMS/SORS/DNMS</span>
-        </div>
-
-        <div class="pms-kpi-card tone-purple">
-            <div>
-                <div class="pms-kpi-icon tone-purple"><i class="bi bi-hospital"></i></div>
-                <div class="pms-kpi-label">Patients</div>
-                <div class="pms-kpi-value">{{ $accountStats['patient'] }}</div>
-            </div>
-            <span class="pms-kpi-link tone-purple">Upstream Directory</span>
-        </div>
-
-        <div class="pms-kpi-card tone-red">
-            <div>
-                <div class="pms-kpi-icon tone-red"><i class="bi bi-lock-fill"></i></div>
-                <div class="pms-kpi-label">Locked / Inactive</div>
-                <div class="pms-kpi-value">{{ $accountStats['locked'] }} <span class="fs-6 text-muted font-monospace">/ {{ $accountStats['inactive'] }}</span></div>
-            </div>
-            <span class="pms-kpi-link tone-red">Security Watch</span>
-        </div>
-    </div>
-
-    {{-- ══════════════════════════════════════════════════════════════════════
-         3. GOVERNANCE ANALYTICS & CHARTS (Row 1 & Row 2)
-         ══════════════════════════════════════════════════════════════════════ --}}
-    <div class="row g-4 mb-4">
-        {{-- Chart 1: User Account Growth --}}
-        <div class="col-lg-8">
-            <div class="chart-card h-100">
-                <div class="chart-header">
+         SECTION B & SECTION C — SYSTEM USAGE TRENDS + SECURITY ACTIVITY ANALYTICS
+    ══════════════════════════════════════════════════════════════════════ --}}
+    <div class="row g-3 sa-loading-target">
+        {{-- Section B: System Usage Trends --}}
+        <div class="col-lg-6">
+            <div class="sa-card h-100">
+                <div class="sa-card-header">
                     <div>
-                        <h3 class="chart-title"><i class="bi bi-graph-up-arrow me-2" style="color: #0f766e;"></i>User Account Growth</h3>
-                        <p class="chart-subtitle">Monthly provisioned DTCS user accounts over time</p>
+                        <h2 class="sa-card-title">
+                            <i class="bi bi-graph-up-arrow" style="color: var(--sa-teal);"></i>
+                            <span>System Usage Trends</span>
+                        </h2>
+                        <p class="sa-card-sub">Daily Active Users (unique accounts) vs. total successful Login Events</p>
                     </div>
-                    <select id="saGrowthPeriod" class="form-select form-select-sm" style="width:auto;">
-                        <option value="6">Last 6 Months</option>
-                        <option value="12">Last 12 Months</option>
-                    </select>
-                </div>
-                <div class="chart-container" style="height: 260px;">
-                    <canvas id="saAccountGrowthChart"></canvas>
-                </div>
-            </div>
-        </div>
-
-        {{-- Chart 2: Account Status Distribution --}}
-        <div class="col-lg-4">
-            <div class="chart-card h-100">
-                <div class="chart-header">
-                    <div>
-                        <h3 class="chart-title"><i class="bi bi-pie-chart-fill me-2" style="color: #0f766e;"></i>Account Status Distribution</h3>
-                        <p class="chart-subtitle">Active, Inactive, and Locked accounts</p>
+                    <div class="d-flex flex-wrap gap-2 small">
+                        <span class="sa-pill sa-pill-neutral">
+                            Unique Users: <strong id="saUsageUniqueUsers">{{ number_format($usage['summary']['unique_active_users']) }}</strong>
+                        </span>
+                        <span class="sa-pill sa-pill-neutral">
+                            Logins: <strong id="saUsageTotalLogins">{{ number_format($usage['summary']['total_login_events']) }}</strong>
+                        </span>
                     </div>
                 </div>
-                <div class="chart-container" style="height: 260px;">
-                    <canvas id="saAccountStatusChart"></canvas>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="row g-4 mb-4">
-        {{-- Chart 3: Account Distribution by Role --}}
-        <div class="col-lg-4">
-            <div class="chart-card h-100">
-                <div class="chart-header">
-                    <div>
-                        <h3 class="chart-title"><i class="bi bi-people-fill me-2" style="color: #0f766e;"></i>Account Distribution by Role</h3>
-                        <p class="chart-subtitle">Assigned accounts across all DTCS roles</p>
+                <div class="sa-card-body">
+                    <div class="sa-chart-box">
+                        <canvas id="saUsageTrendChart" aria-label="System Usage Trends Chart"></canvas>
+                        <div id="saUsageEmptyState" class="sa-empty-chart {{ $usage['has_data'] ? 'd-none' : '' }}">
+                            <i class="bi bi-bar-chart fs-4 mb-1"></i>
+                            <div>No authentication or user activity recorded for this reporting window.</div>
+                        </div>
                     </div>
-                </div>
-                <div class="chart-container" style="height: 260px;">
-                    <canvas id="saRoleDistChart"></canvas>
+                    <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top small text-muted">
+                        <span>Peak Daily Active Users: <strong id="saUsagePeakDau">{{ number_format($usage['summary']['peak_daily_active_users']) }}</strong></span>
+                        <span>Source: ActivityLog (unique account IDs)</span>
+                    </div>
                 </div>
             </div>
         </div>
 
-        {{-- Chart 4: Login & Authentication vs Security Event Trends (7d) --}}
-        <div class="col-lg-4">
-            <div class="chart-card h-100">
-                <div class="chart-header">
+        {{-- Section C: Security Activity Analytics --}}
+        <div class="col-lg-6">
+            <div class="sa-card h-100">
+                <div class="sa-card-header">
                     <div>
-                        <h3 class="chart-title"><i class="bi bi-shield-lock-fill me-2" style="color: #0f766e;"></i>Authentication &amp; Security Trends</h3>
-                        <p class="chart-subtitle">7-day login activity and security/lockout events</p>
+                        <h2 class="sa-card-title">
+                            <i class="bi bi-shield-lock" style="color: var(--sa-teal);"></i>
+                            <span>Security Activity Analytics</span>
+                        </h2>
+                        <p class="sa-card-sub">Successful logins, failed authentication attempts, and account lockouts</p>
                     </div>
+                    <a href="{{ route('super-admin.audit-vault.index') }}" class="btn btn-sm btn-outline-secondary py-0 px-2">Audit Vault</a>
                 </div>
-                <div class="chart-container" style="height: 260px;">
-                    <canvas id="saAuthSecurityChart"></canvas>
-                </div>
-            </div>
-        </div>
+                <div class="sa-card-body">
+                    <div class="row g-2 mb-3">
+                        <div class="col-4">
+                            <div class="p-2 rounded border" style="background: var(--sa-surface-alt);">
+                                <div class="text-muted" style="font-size: 0.7rem;">Successful Logins</div>
+                                <div class="fw-bold font-monospace fs-6" style="color: var(--sa-healthy);" id="saSecSuccessTotal">{{ number_format($security['totals']['successful_logins']) }}</div>
+                                <div class="text-muted text-truncate" style="font-size: 0.68rem;" id="saSecSuccessDelta">{{ $security['comparisons']['successful_logins']['label'] }}</div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-2 rounded border" style="background: var(--sa-surface-alt);">
+                                <div class="text-muted" style="font-size: 0.7rem;">Failed Logins</div>
+                                <div class="fw-bold font-monospace fs-6" style="color: var(--sa-warning);" id="saSecFailedTotal">{{ number_format($security['totals']['failed_logins']) }}</div>
+                                <div class="text-muted text-truncate" style="font-size: 0.68rem;" id="saSecFailedDelta">{{ $security['comparisons']['failed_logins']['label'] }}</div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-2 rounded border" style="background: var(--sa-surface-alt);">
+                                <div class="text-muted" style="font-size: 0.7rem;">Account Lockouts</div>
+                                <div class="fw-bold font-monospace fs-6" style="color: var(--sa-critical);" id="saSecLockoutsTotal">{{ number_format($security['totals']['account_lockouts']) }}</div>
+                                <div class="text-muted text-truncate" style="font-size: 0.68rem;" id="saSecLockoutsDelta">{{ $security['comparisons']['account_lockouts']['label'] }}</div>
+                            </div>
+                        </div>
+                    </div>
 
-        {{-- Chart 5: DTCS Module Activity Overview --}}
-        <div class="col-lg-4">
-            <div class="chart-card h-100">
-                <div class="chart-header">
-                    <div>
-                        <h3 class="chart-title"><i class="bi bi-bar-chart-fill me-2" style="color: #0f766e;"></i>DTCS Module Activity Overview</h3>
-                        <p class="chart-subtitle">Aggregate transaction volume per subsystem (non-PII)</p>
+                    <div class="sa-chart-box" style="height: 205px;">
+                        <canvas id="saSecurityActivityChart" aria-label="Security Activity Analytics Chart"></canvas>
+                        <div id="saSecurityEmptyState" class="sa-empty-chart {{ $security['has_data'] ? 'd-none' : '' }}">
+                            <i class="bi bi-shield-check fs-4 mb-1"></i>
+                            <div>No login or security events recorded for this reporting window.</div>
+                        </div>
                     </div>
-                </div>
-                <div class="chart-container" style="height: 260px;">
-                    <canvas id="saModuleActivityChart"></canvas>
+                    <div class="mt-2 pt-2 border-top small text-muted">
+                        Excludes ordinary HTTP application errors. Credentials, passwords, OTP codes, and tokens are never logged or exposed.
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 
     {{-- ══════════════════════════════════════════════════════════════════════
-         4. MODULE HEALTH & ACCOUNT MANAGEMENT SHORTCUTS
-         ══════════════════════════════════════════════════════════════════════ --}}
-    <div class="row g-4 mb-4">
-        {{-- Module Health and Operational Status --}}
-        <div class="col-lg-7">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
-                    <h6 class="m-0 fw-bold text-dark"><i class="bi bi-heart-pulse me-2" style="color: #0f766e;"></i>Module Health &amp; Operational Status</h6>
-                    <span class="badge bg-success-subtle text-success border">{{ $catalogCount }} Catalog Items</span>
+         SECTION D — SUBSYSTEM ACTIVITY ANALYTICS (LIS, RIS, PMS, SORS, DNMS)
+    ══════════════════════════════════════════════════════════════════════ --}}
+    <div class="sa-card sa-loading-target">
+        <div class="sa-card-header">
+            <div>
+                <h2 class="sa-card-title">
+                    <i class="bi bi-bar-chart-steps" style="color: var(--sa-teal);"></i>
+                    <span>Subsystem Activity Analytics</span>
+                </h2>
+                <p class="sa-card-sub">Recorded subsystem audit events across LIS, RIS, PMS, SORS, and DNMS (excludes platform/auth events)</p>
+            </div>
+            <span class="sa-pill sa-pill-neutral">
+                Total Subsystem Events: <strong id="saSubsystemTotalEvents">{{ number_format($subActivity['total_events']) }}</strong>
+            </span>
+        </div>
+        <div class="sa-card-body">
+            <div class="row g-3 align-items-center">
+                <div class="col-lg-7">
+                    <div class="sa-chart-box" style="height: 220px;">
+                        <canvas id="saSubsystemActivityChart" aria-label="Subsystem Activity Analytics Chart"></canvas>
+                        <div id="saSubsystemEmptyState" class="sa-empty-chart {{ $subActivity['has_data'] ? 'd-none' : '' }}">
+                            <i class="bi bi-grid-3x3-gap fs-4 mb-1"></i>
+                            <div>Zero subsystem audit events recorded in this reporting window.</div>
+                        </div>
+                    </div>
                 </div>
-                <div class="card-body p-0">
+                <div class="col-lg-5">
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0 small">
-                            <thead class="table-light text-uppercase">
+                        <table class="table table-sm mb-0">
+                            <thead>
                                 <tr>
-                                    <th class="ps-3">Module</th>
-                                    <th>Active Staff</th>
-                                    <th>Total Records</th>
-                                    <th>Pending Queue</th>
-                                    <th class="pe-3 text-end">Health</th>
+                                    <th>Subsystem</th>
+                                    <th>Monitoring</th>
+                                    <th class="text-end">Recorded Events</th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                @foreach($moduleHealth as $mod)
+                            <tbody id="saSubsystemActivityTableBody">
+                                @foreach($subActivity['items'] as $item)
                                     <tr>
-                                        <td class="ps-3">
-                                            <span class="badge bg-light text-dark border font-monospace me-1">{{ $mod['code'] }}</span>
-                                            <strong class="text-dark">{{ $mod['name'] }}</strong>
+                                        <td>
+                                            <span class="font-monospace fw-bold me-1">{{ $item['code'] }}</span>
+                                            <span class="text-muted small">{{ $item['module'] }}</span>
                                         </td>
-                                        <td>{{ number_format($mod['staff_count']) }} active</td>
-                                        <td>{{ number_format($mod['total_ops']) }}</td>
-                                        <td>{{ number_format($mod['pending_ops']) }}</td>
-                                        <td class="pe-3 text-end">
-                                            <span class="badge bg-success-subtle text-success border">
-                                                <i class="bi bi-check-circle-fill me-1"></i>{{ $mod['status'] }}
+                                        <td>
+                                            <span class="sa-pill {{ $statusBadgeFor($item['health_status']) }}">
+                                                {{ $item['health_status'] }}
                                             </span>
+                                        </td>
+                                        <td class="text-end font-monospace fw-bold">
+                                            @if(!$item['monitoring_available'])
+                                                <span class="text-muted">Unknown</span>
+                                            @else
+                                                {{ number_format($item['events_count']) }}
+                                            @endif
                                         </td>
                                     </tr>
                                 @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="small text-muted mt-2">{{ $subActivity['source'] }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- ══════════════════════════════════════════════════════════════════════
+         SECTION E — SUBSYSTEM HEALTH MONITORING (5 Dedicated Cards)
+    ══════════════════════════════════════════════════════════════════════ --}}
+    <div class="sa-card">
+        <div class="sa-card-header">
+            <div>
+                <h2 class="sa-card-title">
+                    <i class="bi bi-heart-pulse" style="color: var(--sa-teal);"></i>
+                    <span>Subsystem Health Monitoring</span>
+                </h2>
+                <p class="sa-card-sub">
+                    Cached health probe snapshot ({{ $subHealth['collected_at'] ?? 'Pending check' }}) ·
+                    {{ $subHealth['summary']['operational'] }}/{{ $subHealth['summary']['total'] }} Operational
+                </p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <form method="POST" action="{{ route('super-admin.monitoring.subsystems.refresh') }}" class="d-inline">
+                    @csrf
+                    <button type="submit" class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-arrow-clockwise me-1"></i>Run Health Check
+                    </button>
+                </form>
+                <a href="{{ route('super-admin.monitoring.subsystems') }}" class="btn btn-sm btn-outline-secondary">Full Monitor</a>
+            </div>
+        </div>
+        <div class="sa-card-body">
+            <div class="sa-subsystem-grid">
+                @foreach($subHealth['cards'] as $sub)
+                    <div class="sa-sub-card">
+                        <div>
+                            <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                                <span class="badge bg-dark font-monospace">{{ $sub['code'] }}</span>
+                                <span class="sa-pill {{ $statusBadgeFor($sub['status']) }}">{{ $sub['status'] }}</span>
+                            </div>
+                            <div class="fw-bold small mb-2" style="color: var(--sa-text);">{{ $sub['name'] }}</div>
+
+                            <div class="d-flex flex-column gap-1">
+                                <div class="sa-kv-line">
+                                    <span>Last Success</span>
+                                    <span class="font-monospace">{{ $sub['last_successful_check'] ?? 'Not recorded' }}</span>
+                                </div>
+                                <div class="sa-kv-line">
+                                    <span>Last Check</span>
+                                    <span class="font-monospace">{{ $sub['last_health_check'] ?? 'Not recorded' }}</span>
+                                </div>
+                                <div class="sa-kv-line">
+                                    <span>Recent Errors</span>
+                                    <span class="font-monospace {{ $sub['recent_errors_count'] > 0 ? 'text-danger' : '' }}">
+                                        {{ $sub['recent_errors_count'] }}
+                                    </span>
+                                </div>
+                                <div class="sa-kv-line">
+                                    <span>Availability</span>
+                                    <span class="font-monospace">
+                                        {{ $sub['availability_pct'] !== null ? number_format($sub['availability_pct'], 1) . '% (' . $sub['checks_in_window'] . ')' : 'No checks' }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="pt-2 border-top" style="font-size: 0.7rem; color: var(--sa-muted);">
+                            @if($sub['latest_error_message'])
+                                <div class="text-danger mb-1"><i class="bi bi-exclamation-circle me-1"></i>{{ \Illuminate\Support\Str::limit($sub['latest_error_message'], 85) }}</div>
+                            @endif
+                            <div>{{ $sub['monitoring_note'] }}</div>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    </div>
+
+    {{-- ══════════════════════════════════════════════════════════════════════
+         SECTION F — PERFORMANCE ANALYTICS
+    ══════════════════════════════════════════════════════════════════════ --}}
+    <div class="sa-card">
+        <div class="sa-card-header">
+            <div>
+                <h2 class="sa-card-title">
+                    <i class="bi bi-speedometer" style="color: var(--sa-teal);"></i>
+                    <span>Performance Analytics</span>
+                </h2>
+                <p class="sa-card-sub">Real application HTTP telemetry (24h), database connectivity, queue health, and host runtime metrics</p>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="{{ route('super-admin.monitoring.performance') }}" class="btn btn-sm btn-outline-secondary py-0 px-2">Performance Details</a>
+                <a href="{{ route('super-admin.monitoring.database') }}" class="btn btn-sm btn-outline-secondary py-0 px-2">Database Monitor</a>
+            </div>
+        </div>
+        <div class="sa-card-body">
+            <div class="sa-perf-grid mb-3">
+                {{-- 1. Average Application Response Time --}}
+                <div class="sa-perf-tile">
+                    <div class="small text-muted fw-semibold">Avg Response Time</div>
+                    <div class="fs-5 fw-bold font-monospace mt-1" style="color: var(--sa-text);">
+                        {{ $performance['http']['avg_response_ms'] !== null ? $performance['http']['avg_response_ms'] . ' ms' : 'No data' }}
+                    </div>
+                    <div class="text-muted" style="font-size: 0.72rem;">
+                        {{ number_format($performance['http']['request_count']) }} tracked requests (24h)
+                    </div>
+                </div>
+
+                {{-- 2. Application Error Rate --}}
+                <div class="sa-perf-tile">
+                    <div class="small text-muted fw-semibold">Application Error Rate</div>
+                    <div class="fs-5 fw-bold font-monospace mt-1" style="color: {{ ($performance['http']['error_5xx_count'] ?? 0) > 0 ? 'var(--sa-critical)' : 'var(--sa-text)' }};">
+                        {{ $performance['http']['error_rate_pct'] !== null ? number_format($performance['http']['error_rate_pct'], 2) . '%' : 'No data' }}
+                    </div>
+                    <div class="text-muted" style="font-size: 0.72rem;">
+                        4xx: {{ $performance['http']['error_4xx_count'] }} · 5xx: {{ $performance['http']['error_5xx_count'] }}
+                    </div>
+                </div>
+
+                {{-- 3. Database Connectivity --}}
+                <div class="sa-perf-tile">
+                    <div class="small text-muted fw-semibold">Database Connectivity</div>
+                    <div class="mt-1">
+                        <span class="sa-pill {{ $statusBadgeFor($performance['database']['status']) }}">
+                            {{ $performance['database']['status'] }}
+                        </span>
+                    </div>
+                    <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                        Latency: {{ $performance['database']['latency_ms'] !== null ? $performance['database']['latency_ms'] . ' ms' : 'Unavailable' }}
+                        @if($performance['database']['active_connections'] !== null)
+                            · {{ $performance['database']['active_connections'] }} conns
+                        @endif
+                    </div>
+                </div>
+
+                {{-- 4. Queue / Background Job Health --}}
+                <div class="sa-perf-tile">
+                    <div class="small text-muted fw-semibold">Queue / Job Health</div>
+                    <div class="fs-6 fw-bold font-monospace mt-1" style="color: var(--sa-text);">
+                        {{ strtoupper($performance['queue']['driver']) }}
+                    </div>
+                    <div class="text-muted" style="font-size: 0.72rem;">
+                        Pending: {{ $performance['queue']['pending_jobs'] ?? 'N/A' }} · Failed: {{ $performance['queue']['failed_jobs'] ?? 'N/A' }}
+                    </div>
+                </div>
+
+                {{-- 5. Server Resource Usage (Honest Host Telemetry) --}}
+                <div class="sa-perf-tile">
+                    <div class="small text-muted fw-semibold">Server Resources</div>
+                    <div class="small mt-1" style="color: var(--sa-text);">
+                        <div>PHP Mem: <strong class="font-monospace">{{ $performance['resources']['memory']['used_mb'] ?? '—' }} MB</strong></div>
+                        <div>Disk: <strong class="font-monospace">{{ $performance['resources']['storage']['available'] ? $performance['resources']['storage']['percent'] . '% used' : 'Unavailable' }}</strong></div>
+                        <div>CPU: <strong class="font-monospace">{{ $performance['resources']['cpu']['available'] ? 'Load ' . $performance['resources']['cpu']['load_1m'] : 'Unavailable' }}</strong></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sa-chart-box" style="height: 200px;">
+                <canvas id="saPerformanceTrendChart" aria-label="12-Hour Application Response Time Chart"></canvas>
+                <div id="saPerfEmptyState" class="sa-empty-chart {{ $performance['http']['has_data'] ? 'd-none' : '' }}">
+                    <i class="bi bi-speedometer2 fs-4 mb-1"></i>
+                    <div>No HTTP request telemetry recorded in the last 24 hours yet.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- ══════════════════════════════════════════════════════════════════════
+         SECTION G — BACKUP & RECOVERY STATUS
+    ══════════════════════════════════════════════════════════════════════ --}}
+    <div class="row g-3">
+        <div class="col-lg-7">
+            <div class="sa-card h-100">
+                <div class="sa-card-header">
+                    <div>
+                        <h2 class="sa-card-title">
+                            <i class="bi bi-database-down" style="color: var(--sa-teal);"></i>
+                            <span>Backup &amp; Recovery Status</span>
+                        </h2>
+                        <p class="sa-card-sub">Schedule: {{ $backup['schedule_summary'] }} · Total Runs: {{ number_format($backup['total_runs']) }} · Failed: {{ number_format($backup['failed_count']) }}</p>
+                    </div>
+                    <a href="{{ route('super-admin.backup.index') }}" class="btn btn-sm btn-outline-primary py-0 px-2">Manage Backups</a>
+                </div>
+                <div class="sa-card-body">
+                    @if($backup['latest'])
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-3 rounded border mb-3" style="background: var(--sa-surface-alt);">
+                            <div class="d-flex align-items-center gap-3">
+                                <span class="sa-pill {{ $statusBadgeFor($backup['latest']['status']) }}">
+                                    {{ strtoupper($backup['latest']['status']) }}
+                                </span>
+                                <div class="small">
+                                    <div class="fw-bold" style="color: var(--sa-text);">
+                                        Latest Backup Run #{{ $backup['latest']['id'] }}
+                                        ({{ ucfirst($backup['latest']['trigger_type']) }} · {{ $backup['latest']['formatted_size'] }})
+                                    </div>
+                                    <div class="text-muted">
+                                        Completed: {{ $backup['latest']['finished_at_display'] ?? 'In progress' }} ·
+                                        Integrity: <strong>{{ ucfirst($backup['latest']['verification_status']) }}</strong> ·
+                                        {{ $backup['latest']['is_encrypted'] ? 'Encrypted' : 'Unencrypted' }}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    @else
+                        <div class="p-3 rounded border mb-3 text-center text-muted small" style="background: var(--sa-surface-alt);">
+                            <i class="bi bi-database-exclamation fs-4 d-block mb-1"></i>
+                            No backup runs recorded yet. Visit Backup &amp; Recovery to initiate or schedule verified backups.
+                        </div>
+                    @endif
+
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Run</th>
+                                    <th>Trigger</th>
+                                    <th>Result</th>
+                                    <th>Integrity</th>
+                                    <th>Size</th>
+                                    <th class="text-end">Completed</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($backup['history'] as $run)
+                                    <tr>
+                                        <td class="font-monospace fw-semibold">#{{ $run['id'] }}</td>
+                                        <td class="text-capitalize">{{ $run['trigger_type'] }}</td>
+                                        <td><span class="sa-pill {{ $statusBadgeFor($run['status']) }}">{{ ucfirst($run['status']) }}</span></td>
+                                        <td class="text-capitalize">{{ $run['verification_status'] }}</td>
+                                        <td class="font-monospace">{{ $run['formatted_size'] }}</td>
+                                        <td class="text-end font-monospace text-muted">{{ $run['finished_at_display'] ?? '—' }}</td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="6" class="text-center py-3 text-muted">No backup history available.</td>
+                                    </tr>
+                                @endforelse
                             </tbody>
                         </table>
                     </div>
@@ -311,409 +924,472 @@
             </div>
         </div>
 
-        {{-- Account Management Shortcuts --}}
         <div class="col-lg-5">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-header bg-white border-bottom py-3">
-                    <h6 class="m-0 fw-bold text-dark"><i class="bi bi-lightning-charge-fill me-2" style="color: #0f766e;"></i>Account Management &amp; Governance Shortcuts</h6>
-                </div>
-                <div class="card-body">
-                    <div class="row g-2">
-                        <div class="col-sm-6">
-                            <a href="{{ route('super-admin.users.index') }}" class="card p-3 rounded-3 sa-shortcut-tile h-100">
-                                <div class="fw-bold text-dark small"><i class="bi bi-people-fill me-1 text-primary"></i>All User Accounts</div>
-                                <span class="text-muted" style="font-size: 11px;">Provision, unlock, or archive users</span>
-                            </a>
-                        </div>
-                        <div class="col-sm-6">
-                            <a href="{{ route('super-admin.admins.index') }}" class="card p-3 rounded-3 sa-shortcut-tile h-100">
-                                <div class="fw-bold text-dark small"><i class="bi bi-person-gear me-1 text-info"></i>Privileged Admins</div>
-                                <span class="text-muted" style="font-size: 11px;">Manage system administrator accounts</span>
-                            </a>
-                        </div>
-                        <div class="col-sm-6">
-                            <a href="{{ route('admin.roles.index') }}" class="card p-3 rounded-3 sa-shortcut-tile h-100">
-                                <div class="fw-bold text-dark small"><i class="bi bi-key-fill me-1 text-warning"></i>Roles &amp; Permissions</div>
-                                <span class="text-muted" style="font-size: 11px;">Configure RBAC permission matrix</span>
-                            </a>
-                        </div>
-                        <div class="col-sm-6">
-                            <a href="{{ route('super-admin.doctor-provisioning.index') }}" class="card p-3 rounded-3 sa-shortcut-tile h-100">
-                                <div class="fw-bold text-dark small"><i class="bi bi-patch-check-fill me-1 text-success"></i>Doctor Provisioning</div>
-                                <span class="text-muted" style="font-size: 11px;">{{ $pendingDoctorRequests }} pending request(s)</span>
-                            </a>
-                        </div>
-                        <div class="col-sm-6">
-                            <a href="{{ route('super-admin.settings.index') }}" class="card p-3 rounded-3 sa-shortcut-tile h-100">
-                                <div class="fw-bold text-dark small"><i class="bi bi-sliders me-1 text-secondary"></i>Security &amp; Settings</div>
-                                <span class="text-muted" style="font-size: 11px;">Lockout thresholds &amp; policies</span>
-                            </a>
-                        </div>
-                        <div class="col-sm-6">
-                            <a href="{{ route('super-admin.audit-vault.index') }}" class="card p-3 rounded-3 sa-shortcut-tile h-100">
-                                <div class="fw-bold text-dark small"><i class="bi bi-safe2-fill me-1 text-danger"></i>Protected Audit Vault</div>
-                                <span class="text-muted" style="font-size: 11px;">Immutable security audit trail</span>
-                            </a>
-                        </div>
+            <div class="sa-card h-100">
+                <div class="sa-card-header">
+                    <div>
+                        <h2 class="sa-card-title">
+                            <i class="bi bi-arrow-counterclockwise" style="color: var(--sa-teal);"></i>
+                            <span>Recovery History &amp; Failed Backups</span>
+                        </h2>
+                        <p class="sa-card-sub">Recorded restoration audits and failed backup runs (read-only view)</p>
                     </div>
                 </div>
-            </div>
-        </div>
-    </div>
+                <div class="sa-card-body">
+                    <div class="small fw-semibold text-muted text-uppercase mb-2">Recovery Activity</div>
+                    <div class="table-responsive mb-3">
+                        <table class="table table-sm mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Restore</th>
+                                    <th>Backup</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Timestamp</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($backup['recoveries'] as $rec)
+                                    <tr>
+                                        <td class="font-monospace">#{{ $rec['id'] }}</td>
+                                        <td class="font-monospace">Run #{{ $rec['backup_run_id'] }}</td>
+                                        <td><span class="sa-pill {{ $statusBadgeFor($rec['status']) }}">{{ ucfirst($rec['status']) }}</span></td>
+                                        <td class="text-end font-monospace text-muted">{{ $rec['timestamp'] ?? '—' }}</td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="4" class="text-center py-3 text-muted">No recovery operations recorded.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
 
-    {{-- ══════════════════════════════════════════════════════════════════════
-         5. RECENT SECURITY EVENTS & RECENT ADMINISTRATIVE ACTIVITIES
-         ══════════════════════════════════════════════════════════════════════ --}}
-    <div class="row g-4 mb-4">
-        {{-- Recent Security Events --}}
-        <div class="col-lg-6">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
-                    <h6 class="m-0 fw-bold text-danger"><i class="bi bi-shield-exclamation me-2"></i>Recent Security Events</h6>
-                    <a href="{{ route('super-admin.audit-vault.index') }}" class="btn btn-sm btn-outline-danger rounded-pill px-3">View All</a>
-                </div>
-                <div class="card-body p-0">
-                    <ul class="list-group list-group-flush small">
-                        @forelse($recentSecurityEvents as $secEvent)
-                            <li class="list-group-item py-2.5 px-3">
-                                <div class="d-flex justify-content-between align-items-start gap-2">
-                                    <div>
-                                        <span class="badge {{ $secEvent->severity_badge_class }} me-1">{{ $secEvent->severity }}</span>
-                                        <strong class="text-dark">{{ $secEvent->action }}</strong>
-                                        <div class="text-muted mt-1">{{ Str::limit($secEvent->description, 90) }}</div>
-                                    </div>
-                                    <span class="text-muted font-monospace text-nowrap" style="font-size: 11px;">
-                                        {{ $secEvent->logged_at?->diffForHumans() ?? 'Recently' }}
-                                    </span>
-                                </div>
-                            </li>
-                        @empty
-                            <li class="list-group-item text-center py-4 text-muted">
-                                No security warnings or lockouts recorded recently.
-                            </li>
-                        @endforelse
-                    </ul>
-                </div>
-            </div>
-        </div>
-
-        {{-- Recent Administrative Activities --}}
-        <div class="col-lg-6">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
-                    <h6 class="m-0 fw-bold text-dark"><i class="bi bi-journal-check me-2" style="color: #0f766e;"></i>Recent Administrative Activities</h6>
-                    <a href="{{ route('super-admin.users.index') }}" class="btn btn-sm btn-outline-secondary rounded-pill px-3">Users</a>
-                </div>
-                <div class="card-body p-0">
-                    <ul class="list-group list-group-flush small">
-                        @forelse($recentAdminActivities as $admAct)
-                            <li class="list-group-item py-2.5 px-3">
-                                <div class="d-flex justify-content-between align-items-start gap-2">
-                                    <div>
-                                        <span class="badge bg-secondary-subtle text-secondary border me-1">{{ $admAct->module }}</span>
-                                        <strong class="text-dark">{{ $admAct->action }}</strong>
-                                        <div class="text-muted mt-1">{{ $admAct->user?->name ?? 'System' }} — {{ Str::limit($admAct->description, 80) }}</div>
-                                    </div>
-                                    <span class="text-muted font-monospace text-nowrap" style="font-size: 11px;">
-                                        {{ $admAct->logged_at?->diffForHumans() ?? 'Recently' }}
-                                    </span>
-                                </div>
-                            </li>
-                        @empty
-                            <li class="list-group-item text-center py-4 text-muted">
-                                No recent administrative events recorded.
-                            </li>
-                        @endforelse
-                    </ul>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {{-- ══════════════════════════════════════════════════════════════════════
-         6. DATABASE BACKUP STATUS & CLINICIAN AUTHORIZATIONS
-         ══════════════════════════════════════════════════════════════════════ --}}
-    <div class="row g-4 mb-4">
-        {{-- Database Backup & Integrity --}}
-        <div class="col-lg-6 col-md-6">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
-                    <h6 class="m-0 fw-bold text-dark"><i class="bi bi-database me-2 text-primary"></i> Database Backup Status</h6>
-                    <a href="{{ route('super-admin.backup.index') }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">Backup Hub</a>
-                </div>
-                <div class="card-body">
-                    @if($latestBackup)
-                        <div class="d-flex align-items-center mb-3">
-                            <span class="badge {{ $latestBackup->status === 'success' ? 'bg-success text-white' : 'bg-danger text-white' }} px-3 py-2 fs-6 rounded-pill me-3">
-                                <i class="bi {{ $latestBackup->status === 'success' ? 'bi-check-circle-fill' : 'bi-x-circle-fill' }} me-1"></i>
-                                {{ strtoupper($latestBackup->status) }}
-                            </span>
-                            <div>
-                                <div class="fw-bold">{{ basename($latestBackup->file_path ?? 'No file') }}</div>
-                                <div class="small text-muted">{{ $latestBackup->finished_at ? $latestBackup->finished_at->diffForHumans() : 'In progress' }}</div>
+                    <div class="small fw-semibold text-muted text-uppercase mb-2">Recent Failed Backups ({{ $backup['failed_count'] }})</div>
+                    @forelse($backup['failed_runs'] as $fail)
+                        <div class="p-2 rounded border mb-2 small" style="background: var(--sa-critical-bg); border-color: var(--sa-critical-border) !important;">
+                            <div class="d-flex justify-content-between">
+                                <strong style="color: var(--sa-critical);">Run #{{ $fail['id'] }}</strong>
+                                <span class="font-monospace text-muted">{{ $fail['finished_at_display'] ?? '—' }}</span>
                             </div>
+                            <div class="text-muted mt-1">{{ $fail['error_summary'] ?? 'Backup execution failed.' }}</div>
                         </div>
-                        <ul class="list-unstyled small text-muted mb-0 border-top pt-3">
-                            <li class="mb-1 d-flex justify-content-between">
-                                <span>File Size:</span>
-                                <strong class="text-dark">{{ $latestBackup->formatted_size }}</strong>
-                            </li>
-                            <li class="mb-1 d-flex justify-content-between">
-                                <span>Trigger:</span>
-                                <strong class="text-dark text-capitalize">{{ $latestBackup->trigger_type }}</strong>
-                            </li>
-                            <li class="d-flex justify-content-between">
-                                <span>Database Engine:</span>
-                                <strong class="text-dark font-monospace">{{ $dbVersion }}</strong>
-                            </li>
-                        </ul>
-                    @else
-                        <div class="text-center py-4 text-muted">
-                            <i class="bi bi-database-exclamation fs-1 text-secondary mb-2 d-block"></i>
-                            <p class="mb-2">No database backup runs recorded yet.</p>
-                            <form action="{{ route('super-admin.backup.trigger') }}" method="POST">
-                                @csrf
-                                <button type="submit" class="btn btn-sm btn-primary">Run First Backup</button>
-                            </form>
+                    @empty
+                        <div class="p-2 rounded border small text-muted" style="background: var(--sa-surface-alt);">
+                            <i class="bi bi-check-circle me-1" style="color: var(--sa-healthy);"></i>No failed backup records.
                         </div>
-                    @endif
-                </div>
-            </div>
-        </div>
-
-        {{-- Pending Doctor Authorizations --}}
-        <div class="col-lg-6 col-md-6">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
-                    <h6 class="m-0 fw-bold text-dark"><i class="bi bi-patch-check me-2" style="color:#0d9488;"></i> Clinician Authorizations</h6>
-                    <a href="{{ route('super-admin.doctor-provisioning.index') }}" class="btn btn-sm btn-outline-secondary rounded-pill px-3">Review</a>
-                </div>
-                <div class="card-body d-flex flex-column justify-content-center text-center">
-                    @if($pendingDoctorRequests > 0)
-                        <div class="badge bg-warning-subtle text-warning border border-warning fs-5 py-2 px-3 mb-2 rounded-pill d-inline-block">
-                            <i class="bi bi-exclamation-circle-fill me-1"></i> {{ $pendingDoctorRequests }} Pending Request(s)
-                        </div>
-                        <p class="small text-muted mb-3">Hospital Administrators have submitted Doctor account provisioning requests requiring your authorization.</p>
-                        <a href="{{ route('super-admin.doctor-provisioning.index') }}" class="btn btn-sm btn-primary rounded-pill">Process Authorizations</a>
-                    @else
-                        <div class="text-success mb-2">
-                            <i class="bi bi-check-circle-fill fs-1"></i>
-                        </div>
-                        <div class="fw-semibold text-dark">All Clinician Requests Cleared</div>
-                        <span class="small text-muted">No pending doctor provisioning requests from administrators.</span>
-                    @endif
+                    @endforelse
                 </div>
             </div>
         </div>
     </div>
 
     {{-- ══════════════════════════════════════════════════════════════════════
-         7. PRIVILEGED GOVERNANCE AUDIT TRAIL (Recent Audit Events)
-         ══════════════════════════════════════════════════════════════════════ --}}
-    <div class="card border-0 shadow-sm">
-        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
-            <h6 class="m-0 fw-bold text-dark"><i class="bi bi-safe2 text-danger me-2"></i> Privileged Governance Audit Trail (Recent Audit Events)</h6>
-            <a href="{{ route('super-admin.audit-vault.index') }}" class="btn btn-sm btn-outline-danger rounded-pill px-3">Open Protected Vault</a>
-        </div>
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light small text-uppercase">
-                        <tr>
-                            <th class="ps-3">Timestamp</th>
-                            <th>User</th>
-                            <th>Module</th>
-                            <th>Action</th>
-                            <th>Severity</th>
-                            <th>Result</th>
-                            <th class="pe-3">Description</th>
-                        </tr>
-                    </thead>
-                    <tbody class="small">
-                        @forelse($recentAuditLogs as $log)
-                            <tr>
-                                <td class="ps-3 font-monospace text-muted">{{ $log->logged_at ? $log->logged_at->format('M d, Y H:i:s') : '—' }}</td>
-                                <td>
-                                    <div class="fw-semibold text-dark">{{ $log->user?->name ?? 'System' }}</div>
-                                    <div class="text-muted" style="font-size: 11px;">{{ $log->user?->email ?? 'System Engine' }}</div>
-                                </td>
-                                <td><span class="badge bg-secondary-subtle text-secondary border">{{ $log->module }}</span></td>
-                                <td class="fw-semibold">{{ $log->action }}</td>
-                                <td>
-                                    <span class="badge {{ $log->severity_badge_class }}">
-                                        <i class="bi {{ $log->severity_icon }} me-1"></i>{{ $log->severity }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <span class="badge {{ $log->result_badge_class }}">{{ $log->result }}</span>
-                                </td>
-                                <td class="pe-3 text-muted text-truncate" style="max-width: 320px;">
-                                    {{ $log->description }}
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="7" class="text-center py-4 text-muted">
-                                    No privileged audit events recorded yet.
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
+         SECTION H — RECENT SYSTEM ACTIVITIES (Compact Platform Event Table)
+    ══════════════════════════════════════════════════════════════════════ --}}
+    <div class="sa-card">
+        <div class="sa-card-header">
+            <div>
+                <h2 class="sa-card-title">
+                    <i class="bi bi-journal-text" style="color: var(--sa-teal);"></i>
+                    <span>Recent System Activities</span>
+                </h2>
+                <p class="sa-card-sub">Platform authentication, security, account governance, RBAC, settings, and backup events (non-clinical)</p>
             </div>
+            <a href="{{ route('super-admin.audit-vault.index') }}" class="btn btn-sm btn-outline-secondary py-0 px-2">View Full Audit Logs</a>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-3">Date &amp; Time</th>
+                        <th>Account</th>
+                        <th>Action</th>
+                        <th>Affected Resource</th>
+                        <th class="pe-3 text-end">Result</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($activities as $act)
+                        <tr>
+                            <td class="ps-3 font-monospace text-muted text-nowrap">{{ $act['timestamp'] ?? '—' }}</td>
+                            <td>
+                                <div class="fw-semibold">{{ $act['account_name'] }}</div>
+                                <div class="text-muted" style="font-size: 0.72rem;">{{ $act['account_role'] }}</div>
+                            </td>
+                            <td class="fw-semibold">{{ $act['action'] }}</td>
+                            <td class="text-muted">{{ $act['affected_resource'] }}</td>
+                            <td class="pe-3 text-end">
+                                <span class="sa-pill {{ $statusBadgeFor($act['result']) }}">{{ $act['result'] }}</span>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="5" class="text-center py-4 text-muted">No platform system activities recorded yet.</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
 
-{{-- ── Chart Payloads ── --}}
-<script type="application/json" id="sa-growth-6m">@json($accountGrowth6m)</script>
-<script type="application/json" id="sa-growth-12m">@json($accountGrowth12m)</script>
-<script type="application/json" id="sa-role-dist">@json($roleDistribution)</script>
-<script type="application/json" id="sa-status-dist">@json($statusDistribution)</script>
-<script type="application/json" id="sa-auth-sec-7d">@json($authAndSecurity7d)</script>
-<script type="application/json" id="sa-module-health">@json($moduleHealth)</script>
+{{-- Initial Chart Payloads (Strictly Aggregated Non-Sensitive Telemetry) --}}
+<script type="application/json" id="sa-usage-payload">@json($usage)</script>
+<script type="application/json" id="sa-security-payload">@json($security)</script>
+<script type="application/json" id="sa-subsystem-payload">@json($subActivity)</script>
+<script type="application/json" id="sa-performance-payload">@json($performance['http'])</script>
+@endsection
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script>
 (function () {
-    if (typeof Chart === 'undefined') return;
+    const root = document.getElementById('saDashboardRoot');
+    if (!root) return;
 
-    const growth6m  = JSON.parse(document.getElementById('sa-growth-6m')?.textContent || '[]');
-    const growth12m = JSON.parse(document.getElementById('sa-growth-12m')?.textContent || '[]');
-    const roleDist  = JSON.parse(document.getElementById('sa-role-dist')?.textContent || '[]');
-    const statusObj = JSON.parse(document.getElementById('sa-status-dist')?.textContent || '{}');
-    const authSec7d = JSON.parse(document.getElementById('sa-auth-sec-7d')?.textContent || '[]');
-    const modHealth = JSON.parse(document.getElementById('sa-module-health')?.textContent || '[]');
+    let usageChart = null;
+    let securityChart = null;
+    let subsystemChart = null;
+    let perfChart = null;
 
-    // 1. User Account Growth Line Chart
-    let growthChart = null;
-    function renderGrowth(data) {
-        const ctx = document.getElementById('saAccountGrowthChart');
-        if (!ctx || !data.length) return;
-        if (growthChart) { growthChart.destroy(); growthChart = null; }
-        if (typeof window.HIMSChart !== 'undefined') {
-            growthChart = window.HIMSChart.createLineChart(
-                ctx,
-                'New Accounts',
-                data.map(d => d.label),
-                data.map(d => d.total),
-                'accounts'
-            );
-        } else {
-            growthChart = new Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels: data.map(d => d.label),
-                    datasets: [{
-                        label: 'New Accounts',
-                        data: data.map(d => d.total),
-                        borderColor: '#0f766e',
-                        backgroundColor: 'rgba(15, 118, 110, 0.12)',
-                        fill: true,
-                        tension: 0.3
-                    }]
+    const palette = {
+        teal: '#0f766e',
+        tealSoft: 'rgba(15, 118, 110, 0.14)',
+        navy: '#1e3a5f',
+        navySoft: 'rgba(30, 58, 95, 0.12)',
+        healthy: '#15803d',
+        warning: '#b45309',
+        critical: '#b91c1c',
+        slate: '#475569'
+    };
+
+    function getChartTextColor() {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark'
+            || document.documentElement.getAttribute('data-bs-theme') === 'dark';
+        return isDark ? '#94a3b8' : '#475569';
+    }
+
+    function getChartGridColor() {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark'
+            || document.documentElement.getAttribute('data-bs-theme') === 'dark';
+        return isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.07)';
+    }
+
+    function baseOptions() {
+        const textColor = getChartTextColor();
+        const gridColor = getChartGridColor();
+        return {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: { color: textColor, boxWidth: 12, font: { size: 11 } }
                 },
-                options: { responsive: true, maintainAspectRatio: false }
+                tooltip: {
+                    backgroundColor: '#0f172a',
+                    titleColor: '#f8fafc',
+                    bodyColor: '#e2e8f0',
+                    padding: 10,
+                    cornerRadius: 6
+                }
+            },
+            scales: {
+                x: {
+                    ticks: { color: textColor, maxRotation: 0, autoSkip: true, font: { size: 11 } },
+                    grid: { display: false }
+                },
+                y: {
+                    beginAtZero: true,
+                    ticks: { color: textColor, precision: 0, font: { size: 11 } },
+                    grid: { color: gridColor }
+                }
+            }
+        };
+    }
+
+    function renderUsageChart(usage) {
+        const emptyEl = document.getElementById('saUsageEmptyState');
+        const ctx = document.getElementById('saUsageTrendChart');
+        if (!ctx || typeof Chart === 'undefined') return;
+
+        if (usageChart) { usageChart.destroy(); usageChart = null; }
+
+        if (!usage || !usage.has_data) {
+            emptyEl?.classList.remove('d-none');
+            return;
+        }
+        emptyEl?.classList.add('d-none');
+
+        const series = usage.series || [];
+        usageChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: series.map(d => d.label),
+                datasets: [
+                    {
+                        label: 'Daily Active Users (Unique)',
+                        data: series.map(d => d.daily_active_users),
+                        borderColor: palette.teal,
+                        backgroundColor: palette.tealSoft,
+                        fill: true,
+                        tension: 0.3,
+                        borderWidth: 2,
+                        pointRadius: 3
+                    },
+                    {
+                        label: 'Successful Login Events',
+                        data: series.map(d => d.login_events),
+                        borderColor: palette.navy,
+                        backgroundColor: palette.navySoft,
+                        fill: false,
+                        tension: 0.3,
+                        borderWidth: 2,
+                        pointRadius: 3
+                    }
+                ]
+            },
+            options: baseOptions()
+        });
+    }
+
+    function renderSecurityChart(sec) {
+        const emptyEl = document.getElementById('saSecurityEmptyState');
+        const ctx = document.getElementById('saSecurityActivityChart');
+        if (!ctx || typeof Chart === 'undefined') return;
+
+        if (securityChart) { securityChart.destroy(); securityChart = null; }
+
+        if (!sec || !sec.has_data) {
+            emptyEl?.classList.remove('d-none');
+            return;
+        }
+        emptyEl?.classList.add('d-none');
+
+        const series = sec.series || [];
+        securityChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: series.map(d => d.label),
+                datasets: [
+                    {
+                        label: 'Successful Logins',
+                        data: series.map(d => d.successful_logins),
+                        backgroundColor: palette.healthy,
+                        borderRadius: 4
+                    },
+                    {
+                        label: 'Failed Logins',
+                        data: series.map(d => d.failed_logins),
+                        backgroundColor: palette.warning,
+                        borderRadius: 4
+                    },
+                    {
+                        label: 'Account Lockouts',
+                        data: series.map(d => d.account_lockouts),
+                        backgroundColor: palette.critical,
+                        borderRadius: 4
+                    }
+                ]
+            },
+            options: baseOptions()
+        });
+    }
+
+    function renderSubsystemChart(sub) {
+        const emptyEl = document.getElementById('saSubsystemEmptyState');
+        const ctx = document.getElementById('saSubsystemActivityChart');
+        if (!ctx || typeof Chart === 'undefined') return;
+
+        if (subsystemChart) { subsystemChart.destroy(); subsystemChart = null; }
+
+        if (!sub || !sub.has_data) {
+            emptyEl?.classList.remove('d-none');
+            return;
+        }
+        emptyEl?.classList.add('d-none');
+
+        const items = sub.items || [];
+        subsystemChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: items.map(i => i.code),
+                datasets: [{
+                    label: 'Recorded Subsystem Events',
+                    data: items.map(i => i.events_count),
+                    backgroundColor: [palette.teal, '#1e40af', '#334155', '#0f766e', '#475569'],
+                    borderRadius: 6
+                }]
+            },
+            options: Object.assign(baseOptions(), {
+                plugins: { legend: { display: false } }
+            })
+        });
+    }
+
+    function renderPerformanceChart(httpData) {
+        const emptyEl = document.getElementById('saPerfEmptyState');
+        const ctx = document.getElementById('saPerformanceTrendChart');
+        if (!ctx || typeof Chart === 'undefined') return;
+
+        if (perfChart) { perfChart.destroy(); perfChart = null; }
+
+        if (!httpData || !httpData.has_data || !(httpData.hourly_trend || []).length) {
+            emptyEl?.classList.remove('d-none');
+            return;
+        }
+        emptyEl?.classList.add('d-none');
+
+        const trend = httpData.hourly_trend;
+        perfChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: trend.map(t => t.label),
+                datasets: [
+                    {
+                        label: 'Avg Response Time (ms)',
+                        data: trend.map(t => t.avg_ms),
+                        borderColor: palette.teal,
+                        backgroundColor: palette.tealSoft,
+                        fill: true,
+                        tension: 0.3,
+                        borderWidth: 2
+                    },
+                    {
+                        label: 'Requests',
+                        data: trend.map(t => t.hits),
+                        borderColor: palette.slate,
+                        fill: false,
+                        tension: 0.3,
+                        borderWidth: 1.5,
+                        borderDash: [4, 4]
+                    }
+                ]
+            },
+            options: baseOptions()
+        });
+    }
+
+    // Initial render from SSR JSON payloads
+    const initialUsage = JSON.parse(document.getElementById('sa-usage-payload')?.textContent || '{}');
+    const initialSec   = JSON.parse(document.getElementById('sa-security-payload')?.textContent || '{}');
+    const initialSub   = JSON.parse(document.getElementById('sa-subsystem-payload')?.textContent || '{}');
+    const initialPerf  = JSON.parse(document.getElementById('sa-performance-payload')?.textContent || '{}');
+
+    renderUsageChart(initialUsage);
+    renderSecurityChart(initialSec);
+    renderSubsystemChart(initialSub);
+    renderPerformanceChart(initialPerf);
+
+    // Progressive-enhancement async date filtering with skeleton state
+    function applyAnalyticsResponse(data) {
+        if (!data || !data.window) return;
+
+        document.getElementById('saWindowLabel').textContent = data.window.label;
+        document.getElementById('saGeneratedAt').textContent = data.generated_at;
+        document.getElementById('saDateFrom').value = data.window.date_from;
+        document.getElementById('saDateTo').value = data.window.date_to;
+
+        document.querySelectorAll('.sa-range-btn').forEach(btn => {
+            const active = btn.getAttribute('data-range') === data.window.range;
+            btn.classList.toggle('btn-dark', active);
+            btn.classList.toggle('btn-outline-secondary', !active);
+        });
+
+        // Update Scorecards
+        Object.entries(data.scorecards || {}).forEach(([key, card]) => {
+            const v = document.querySelector(`[data-sc-value="${key}"]`);
+            const d = document.querySelector(`[data-sc-desc="${key}"]`);
+            const t = document.querySelector(`[data-sc-trend="${key}"]`);
+            if (v) v.textContent = card.display;
+            if (d) d.textContent = card.description;
+            if (t) t.textContent = card.trend;
+        });
+
+        // Update Usage summary & chart
+        document.getElementById('saUsageUniqueUsers').textContent = Number(data.usageTrends.summary.unique_active_users).toLocaleString();
+        document.getElementById('saUsageTotalLogins').textContent = Number(data.usageTrends.summary.total_login_events).toLocaleString();
+        document.getElementById('saUsagePeakDau').textContent     = Number(data.usageTrends.summary.peak_daily_active_users).toLocaleString();
+        renderUsageChart(data.usageTrends);
+
+        // Update Security summary & chart
+        document.getElementById('saSecSuccessTotal').textContent  = Number(data.securityAnalytics.totals.successful_logins).toLocaleString();
+        document.getElementById('saSecFailedTotal').textContent   = Number(data.securityAnalytics.totals.failed_logins).toLocaleString();
+        document.getElementById('saSecLockoutsTotal').textContent = Number(data.securityAnalytics.totals.account_lockouts).toLocaleString();
+        document.getElementById('saSecSuccessDelta').textContent  = data.securityAnalytics.comparisons.successful_logins.label;
+        document.getElementById('saSecFailedDelta').textContent   = data.securityAnalytics.comparisons.failed_logins.label;
+        document.getElementById('saSecLockoutsDelta').textContent = data.securityAnalytics.comparisons.account_lockouts.label;
+        renderSecurityChart(data.securityAnalytics);
+
+        // Update Subsystem Activity table & chart
+        document.getElementById('saSubsystemTotalEvents').textContent = Number(data.subsystemActivity.total_events).toLocaleString();
+        const tbody = document.getElementById('saSubsystemActivityTableBody');
+        if (tbody) {
+            tbody.innerHTML = (data.subsystemActivity.items || []).map(item => {
+                const badgeClass = item.health_status === 'Operational' ? 'sa-pill-healthy'
+                    : (item.health_status === 'Degraded' ? 'sa-pill-warning'
+                    : (item.health_status === 'Unavailable' ? 'sa-pill-critical' : 'sa-pill-neutral'));
+                const countCell = item.monitoring_available ? Number(item.events_count).toLocaleString() : '<span class="text-muted">Unknown</span>';
+                return `<tr>
+                    <td><span class="font-monospace fw-bold me-1">${item.code}</span><span class="text-muted small">${item.module}</span></td>
+                    <td><span class="sa-pill ${badgeClass}">${item.health_status}</span></td>
+                    <td class="text-end font-monospace fw-bold">${countCell}</td>
+                </tr>`;
+            }).join('');
+        }
+        renderSubsystemChart(data.subsystemActivity);
+    }
+
+    async function loadFilteredAnalytics(params) {
+        const errorBox = document.getElementById('saFilterErrorAlert');
+        const errorText = document.getElementById('saFilterErrorText');
+        const url = new URL(root.getAttribute('data-analytics-url'), window.location.origin);
+        Object.entries(params).forEach(([k, v]) => { if (v) url.searchParams.set(k, v); });
+
+        root.classList.add('is-loading');
+        errorBox?.classList.add('d-none');
+
+        try {
+            const resp = await fetch(url.toString(), {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
             });
-        }
-    }
-    renderGrowth(growth6m);
-    const growthSel = document.getElementById('saGrowthPeriod');
-    if (growthSel) {
-        growthSel.addEventListener('change', function () {
-            renderGrowth(this.value === '12' ? growth12m : growth6m);
-        });
-    }
-
-    // 2. Account Status Distribution Doughnut
-    const statusCtx = document.getElementById('saAccountStatusChart');
-    if (statusCtx) {
-        const sLabels = Object.keys(statusObj);
-        const sValues = Object.values(statusObj);
-        if (typeof window.HIMSChart !== 'undefined' && sValues.some(v => v > 0)) {
-            window.HIMSChart.createDoughnutChart(
-                statusCtx,
-                sLabels,
-                sValues,
-                { 'Active': '#0d9488', 'Inactive': '#64748b', 'Locked': '#dc2626' }
-            );
+            const payload = await resp.json();
+            if (!resp.ok) {
+                errorText.textContent = payload.message || 'Invalid date filter selection.';
+                errorBox?.classList.remove('d-none');
+                return;
+            }
+            applyAnalyticsResponse(payload);
+            const browserUrl = new URL(window.location.href);
+            browserUrl.search = url.search;
+            window.history.replaceState({}, '', browserUrl.toString());
+        } catch (err) {
+            errorText.textContent = 'Unable to refresh analytics. Please try reloading the page.';
+            errorBox?.classList.remove('d-none');
+        } finally {
+            root.classList.remove('is-loading');
         }
     }
 
-    // 3. Account Distribution by Role Doughnut
-    const roleCtx = document.getElementById('saRoleDistChart');
-    if (roleCtx && roleDist.length > 0 && typeof window.HIMSChart !== 'undefined') {
-        window.HIMSChart.createDoughnutChart(
-            roleCtx,
-            roleDist.map(r => r.name),
-            roleDist.map(r => r.count),
-            ['#0f766e', '#0284c7', '#059669', '#6366f1', '#f59e0b', '#64748b', '#dc2626', '#8b5cf6', '#0ea5e9', '#14b8a6']
-        );
-    }
-
-    // 4. Login & Authentication vs Security Event Trends (7d)
-    const authCtx = document.getElementById('saAuthSecurityChart');
-    if (authCtx && authSec7d.length > 0) {
-        new Chart(authCtx, {
-            type: 'bar',
-            data: {
-                labels: authSec7d.map(d => d.label),
-                datasets: [
-                    {
-                        label: 'Auth Events',
-                        data: authSec7d.map(d => d.auth),
-                        backgroundColor: 'rgba(13, 148, 136, 0.75)',
-                        borderRadius: 4
-                    },
-                    {
-                        label: 'Security / Lockout Events',
-                        data: authSec7d.map(d => d.security),
-                        backgroundColor: 'rgba(220, 38, 38, 0.75)',
-                        borderRadius: 4
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
-                scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
-            }
+    document.querySelectorAll('.sa-range-btn').forEach(btn => {
+        btn.addEventListener('click', function (e) {
+            e.preventDefault();
+            loadFilteredAnalytics({ range: this.getAttribute('data-range') });
         });
-    }
+    });
 
-    // 5. DTCS Module Activity Overview Bar Chart
-    const modCtx = document.getElementById('saModuleActivityChart');
-    if (modCtx && modHealth.length > 0) {
-        new Chart(modCtx, {
-            type: 'bar',
-            data: {
-                labels: modHealth.map(m => m.code),
-                datasets: [
-                    {
-                        label: 'Total Records',
-                        data: modHealth.map(m => m.total_ops),
-                        backgroundColor: 'rgba(15, 118, 110, 0.78)',
-                        borderRadius: 4
-                    },
-                    {
-                        label: 'Pending Queue',
-                        data: modHealth.map(m => m.pending_ops),
-                        backgroundColor: 'rgba(245, 158, 11, 0.78)',
-                        borderRadius: 4
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
-                scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
-            }
+    const customForm = document.getElementById('saCustomRangeForm');
+    if (customForm) {
+        customForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            loadFilteredAnalytics({
+                range: 'custom',
+                date_from: document.getElementById('saDateFrom')?.value || '',
+                date_to: document.getElementById('saDateTo')?.value || ''
+            });
         });
     }
 })();
 </script>
 @endpush
-@endsection

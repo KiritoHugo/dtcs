@@ -16,15 +16,15 @@
         <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
                 <h5 class="fw-bold mb-1 text-dark">
-                    <i class="bi bi-people-fill text-primary me-2"></i> Comprehensive DTCS User Account Management
+                    <i class="bi bi-people-fill text-primary me-2"></i> DTCS User Account Governance &amp; Oversight
                 </h5>
                 <p class="text-muted small mb-0">
-                    Full authority to create, view, edit, configure, and maintain all user accounts across every role: Super Admin, Admin, Doctor, Staff, and Patient.
+                    Platform oversight for viewing, monitoring, auditing, activating/deactivating, unlocking, and governing existing DTCS user accounts. New hospital staff onboarding is handled by Hospital Administration.
                 </p>
             </div>
             <div class="d-flex gap-2">
-                <a href="{{ route('super-admin.users.create') }}" class="btn btn-primary rounded-pill px-3">
-                    <i class="bi bi-person-plus-fill me-1"></i> Create New User
+                <a href="{{ route('admin.roles.index') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+                    <i class="bi bi-shield-lock me-1"></i> Roles &amp; Permissions
                 </a>
             </div>
         </div>
@@ -236,11 +236,7 @@
                                 @endif
                             </td>
                             <td class="text-end pe-3">
-                                <div class="dropdown d-inline-block">
-                                    <button class="btn btn-sm btn-light border dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                        Actions
-                                    </button>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                                <x-kebab-menu label="Actions for {{ $user->name }}">
                                         <li>
                                             <a class="dropdown-item" href="{{ route('super-admin.users.show', $user) }}">
                                                 <i class="bi bi-eye text-primary me-2"></i> View Account Overview
@@ -259,6 +255,20 @@
                                                 <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#resetPasswordModal"
                                                         data-user-id="{{ $user->id }}" data-user-email="{{ $user->email }}">
                                                     <i class="bi bi-key text-warning me-2"></i> Dispatch Password Reset
+                                                </button>
+                                            </li>
+
+                                            {{-- Print Password Governance --}}
+                                            <li>
+                                                <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#printPasswordModal"
+                                                        data-user-id="{{ $user->id }}"
+                                                        data-user-name="{{ $user->name }}"
+                                                        data-user-email="{{ $user->email }}"
+                                                        data-pp-configured="{{ $user->hasConfiguredPrintPassword() ? '1' : '0' }}"
+                                                        data-pp-must-change="{{ $user->mustChangePrintPassword() ? '1' : '0' }}"
+                                                        data-pp-updated-at="{{ $user->print_password_updated_at ? $user->print_password_updated_at->format('M d, Y H:i') : 'Initial Default' }}"
+                                                        data-pp-reset-by="{{ $user->printPasswordResetBy?->name ?? 'System / Self' }}">
+                                                    <i class="bi bi-printer-fill text-primary me-2"></i> Print Password
                                                 </button>
                                             </li>
 
@@ -324,8 +334,7 @@
                                                 </li>
                                             @endif
                                         @endif
-                                    </ul>
-                                </div>
+                                </x-kebab-menu>
                             </td>
                         </tr>
                         @empty
@@ -425,6 +434,113 @@
                 </div>
             </div>
         </form>
+    </div>
+</div>
+
+{{-- ── MODAL: Print Password Governance ── --}}
+<div class="modal fade" id="printPasswordModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-printer-fill text-primary me-2"></i>Print Password Management</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3 pb-3 border-bottom">
+                    <div class="fw-bold text-dark" id="ppUserName"></div>
+                    <div class="text-muted small mb-2" id="ppUserEmail"></div>
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        <span id="ppConfiguredBadge" class="badge bg-success-subtle text-success border border-success-subtle">Configured</span>
+                        <span id="ppMustChangeBadge" class="badge bg-warning-subtle text-warning border border-warning-subtle">Must Change on Next Use</span>
+                    </div>
+                    <div class="text-muted extra-small">
+                        Last Updated: <strong id="ppUpdatedAt">—</strong> &middot; Managed By: <strong id="ppResetBy">—</strong>
+                    </div>
+                </div>
+
+                <div class="alert alert-light border py-2 px-3 small mb-3">
+                    <i class="bi bi-shield-lock text-primary me-1"></i>
+                    Print Passwords are stored as irreversible cryptographic hashes and can never be viewed. Changing a user's Print Password does <strong>not</strong> modify their DTCS login password.
+                </div>
+
+                <ul class="nav nav-pills nav-fill mb-3 small" id="ppActionTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active py-1.5" id="pp-set-tab" data-bs-toggle="pill" data-bs-target="#pp-set-pane" type="button" role="tab">
+                            <i class="bi bi-key-fill me-1"></i> Set New Print Password
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link py-1.5" id="pp-reset-tab" data-bs-toggle="pill" data-bs-target="#pp-reset-pane" type="button" role="tab">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i> Reset to Default
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    {{-- Tab 1: Set New Print Password --}}
+                    <div class="tab-pane fade show active" id="pp-set-pane" role="tabpanel">
+                        <form method="POST" id="printPasswordSetForm" action="" autocomplete="off">
+                            @csrf
+                            <div class="mb-3">
+                                <label for="ppNewPassword" class="form-label fw-semibold small">New Print Password <span class="text-danger">*</span></label>
+                                <div class="input-group input-group-sm">
+                                    <input type="password" name="new_print_password" id="ppNewPassword" class="form-control" minlength="8" required autocomplete="new-password" placeholder="Minimum 8 characters (cannot be initial default)">
+                                    <button type="button" class="btn btn-outline-secondary pp-toggle-vis" data-target="ppNewPassword" aria-label="Toggle password visibility">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label for="ppNewPasswordConfirm" class="form-label fw-semibold small">Confirm New Print Password <span class="text-danger">*</span></label>
+                                <div class="input-group input-group-sm">
+                                    <input type="password" name="new_print_password_confirmation" id="ppNewPasswordConfirm" class="form-control" minlength="8" required autocomplete="new-password" placeholder="Re-enter new Print Password">
+                                    <button type="button" class="btn btn-outline-secondary pp-toggle-vis" data-target="ppNewPasswordConfirm" aria-label="Toggle confirmation visibility">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="form-check form-switch mb-3">
+                                <input class="form-check-input" type="checkbox" role="switch" id="ppMustChangeSwitch" name="must_change" value="1">
+                                <label class="form-check-label small" for="ppMustChangeSwitch">Require user to change Print Password on next print/export</label>
+                            </div>
+                            <div class="mb-3">
+                                <label for="ppSetReason" class="form-label fw-semibold small">Audit Reason <span class="text-danger">*</span></label>
+                                <textarea name="reason" id="ppSetReason" class="form-control form-control-sm" rows="2" required minlength="5" maxlength="500" placeholder="Reason for setting a new Print Password (min 5 characters)..."></textarea>
+                            </div>
+                            <div class="d-flex justify-content-end gap-2">
+                                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-check2-circle me-1"></i> Save Print Password</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    {{-- Tab 2: Reset to Initial Default --}}
+                    <div class="tab-pane fade" id="pp-reset-pane" role="tabpanel">
+                        <form method="POST" id="printPasswordResetForm" action="" autocomplete="off">
+                            @csrf
+                            <div class="alert alert-warning py-2 px-3 small mb-3">
+                                <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                                Resetting restores this account's Print Password to the initial default and enforces a mandatory personal Print Password change before the user's next print or export.
+                            </div>
+                            <div class="form-check mb-3">
+                                <input class="form-check-input" type="checkbox" value="1" id="ppConfirmResetCheck" name="confirm_reset" required>
+                                <label class="form-check-label small fw-semibold" for="ppConfirmResetCheck">
+                                    I confirm resetting this account's Print Password to the initial default.
+                                </label>
+                            </div>
+                            <div class="mb-3">
+                                <label for="ppResetReason" class="form-label fw-semibold small">Audit Reason <span class="text-danger">*</span></label>
+                                <textarea name="reason" id="ppResetReason" class="form-control form-control-sm" rows="2" required minlength="5" maxlength="500" placeholder="Reason for resetting Print Password (min 5 characters)..."></textarea>
+                            </div>
+                            <div class="d-flex justify-content-end gap-2">
+                                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                <button type="submit" class="btn btn-sm btn-warning"><i class="bi bi-arrow-counterclockwise me-1"></i> Reset to Initial Default</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -586,6 +702,68 @@ document.addEventListener('DOMContentLoaded', function () {
             const email = button.getAttribute('data-user-email');
             document.getElementById('resetPasswordForm').action = `/super-admin/users/${userId}/reset-password`;
             document.getElementById('resetUserEmail').textContent = email;
+        });
+    }
+
+    // Print Password Modal
+    const ppModal = document.getElementById('printPasswordModal');
+    if (ppModal) {
+        ppModal.addEventListener('show.bs.modal', function (event) {
+            const button = event.relatedTarget;
+            if (!button) return;
+            const userId = button.getAttribute('data-user-id');
+            const name = button.getAttribute('data-user-name') || '';
+            const email = button.getAttribute('data-user-email') || '';
+            const configured = button.getAttribute('data-pp-configured') === '1';
+            const mustChange = button.getAttribute('data-pp-must-change') === '1';
+            const updatedAt = button.getAttribute('data-pp-updated-at') || 'Initial Default';
+            const resetBy = button.getAttribute('data-pp-reset-by') || 'System / Self';
+
+            document.getElementById('ppUserName').textContent = name;
+            document.getElementById('ppUserEmail').textContent = email;
+            document.getElementById('ppUpdatedAt').textContent = updatedAt;
+            document.getElementById('ppResetBy').textContent = resetBy;
+
+            const cfgBadge = document.getElementById('ppConfiguredBadge');
+            cfgBadge.textContent = configured ? 'Configured' : 'Not Configured';
+            cfgBadge.className = configured
+                ? 'badge bg-success-subtle text-success border border-success-subtle'
+                : 'badge bg-danger-subtle text-danger border border-danger-subtle';
+
+            const mcBadge = document.getElementById('ppMustChangeBadge');
+            mcBadge.textContent = mustChange ? 'Initial/Reset — Change Required' : 'Personal Password Active';
+            mcBadge.className = mustChange
+                ? 'badge bg-warning-subtle text-warning border border-warning-subtle'
+                : 'badge bg-info-subtle text-info border border-info-subtle';
+
+            const setForm = document.getElementById('printPasswordSetForm');
+            const resetForm = document.getElementById('printPasswordResetForm');
+            setForm.action = `/super-admin/users/${userId}/print-password`;
+            resetForm.action = `/super-admin/users/${userId}/print-password/reset`;
+            setForm.reset();
+            resetForm.reset();
+        });
+
+        ppModal.addEventListener('hidden.bs.modal', function () {
+            document.getElementById('printPasswordSetForm')?.reset();
+            document.getElementById('printPasswordResetForm')?.reset();
+            ppModal.querySelectorAll('.pp-toggle-vis').forEach(function (btn) {
+                const target = document.getElementById(btn.getAttribute('data-target'));
+                if (target) target.type = 'password';
+                const icon = btn.querySelector('i');
+                if (icon) icon.className = 'bi bi-eye';
+            });
+        });
+
+        ppModal.querySelectorAll('.pp-toggle-vis').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const target = document.getElementById(btn.getAttribute('data-target'));
+                if (!target) return;
+                const show = target.type === 'password';
+                target.type = show ? 'text' : 'password';
+                const icon = btn.querySelector('i');
+                if (icon) icon.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+            });
         });
     }
 

@@ -1,12 +1,72 @@
 @extends('layouts.app')
-@php $isTrackingView = ($viewMode ?? request('view')) === 'tracking'; @endphp
-@section('title', $isTrackingView ? 'Examination Tracking' : 'Radiology Requests')
-@section('page-title', $isTrackingView ? 'Radiology Examination Tracking' : 'Radiology Requests')
+@php $isTrackingView = ($isTrackingView ?? (request('view') === 'tracking')); @endphp
+@section('title', $isTrackingView ? 'Examination Worklist' : 'Radiology Requests')
+@section('page-title', $isTrackingView ? 'Radiology Examination Worklist' : 'Radiology Requests')
 @section('breadcrumb')
     <li class="breadcrumb-item"><a href="{{ route('radiology.dashboard') }}">RIS</a></li>
-    <li class="breadcrumb-item active">{{ $isTrackingView ? 'Examination Tracking' : 'Requests' }}</li>
+    <li class="breadcrumb-item active">{{ $isTrackingView ? 'Examination Worklist' : 'Requests' }}</li>
 @endsection
 @section('content')
+@if($isTrackingView)
+{{-- Examination Worklist Header & Live Stage KPIs --}}
+<div class="pms-top-bar">
+    <div class="pms-top-left">
+        <div class="pms-top-icon"><i class="bi bi-clipboard2-pulse"></i></div>
+        <div>
+            <h1 class="pms-top-title">Examination Worklist</h1>
+            <p class="pms-top-sub">
+                Process scheduled and ongoing examinations, upload and inspect imaging files, encode findings, and finalize diagnostic results.
+            </p>
+        </div>
+    </div>
+    <div class="pms-top-actions">
+        <a href="{{ route('radiology.requests.index') }}" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-list-task me-1"></i>All Requests
+        </a>
+        <a href="{{ route('radiology.results.index') }}" class="btn btn-sm btn-outline-primary">
+            <i class="bi bi-journal-medical me-1"></i>Radiology Results
+        </a>
+    </div>
+</div>
+
+@if(!empty($worklistStats))
+<div class="pms-kpi-grid pms-kpi-grid-4">
+    <a href="{{ route('radiology.requests.index', ['view' => 'tracking', 'status' => 'Scheduled']) }}" class="pms-kpi-card tone-blue">
+        <div>
+            <div class="pms-kpi-icon tone-blue"><i class="bi bi-calendar-event"></i></div>
+            <div class="pms-kpi-label">Scheduled</div>
+            <div class="pms-kpi-value">{{ number_format($worklistStats['scheduled'] ?? 0) }}</div>
+        </div>
+        <span class="pms-kpi-link tone-blue">Ready to Start <i class="bi bi-arrow-right"></i></span>
+    </a>
+    <a href="{{ route('radiology.requests.index', ['view' => 'tracking', 'status' => 'In Progress']) }}" class="pms-kpi-card tone-cyan">
+        <div>
+            <div class="pms-kpi-icon tone-cyan"><i class="bi bi-cloud-arrow-up"></i></div>
+            <div class="pms-kpi-label">In Progress / Imaging</div>
+            <div class="pms-kpi-value">{{ number_format($worklistStats['in_progress'] ?? 0) }}</div>
+        </div>
+        <span class="pms-kpi-link tone-cyan">Upload &amp; Acquire <i class="bi bi-arrow-right"></i></span>
+    </a>
+    <a href="{{ route('radiology.requests.index', ['view' => 'tracking', 'status' => 'Completed']) }}" class="pms-kpi-card tone-amber">
+        <div>
+            <div class="pms-kpi-icon tone-amber"><i class="bi bi-file-earmark-plus"></i></div>
+            <div class="pms-kpi-label">Awaiting Findings</div>
+            <div class="pms-kpi-value">{{ number_format($worklistStats['awaiting_findings'] ?? 0) }}</div>
+        </div>
+        <span class="pms-kpi-link tone-amber">Interpret &amp; Encode <i class="bi bi-arrow-right"></i></span>
+    </a>
+    <a href="{{ route('radiology.results.index', ['status' => 'Draft']) }}" class="pms-kpi-card tone-purple">
+        <div>
+            <div class="pms-kpi-icon tone-purple"><i class="bi bi-pencil-square"></i></div>
+            <div class="pms-kpi-label">Drafts to Finalize</div>
+            <div class="pms-kpi-value">{{ number_format($worklistStats['draft_review'] ?? 0) }}</div>
+        </div>
+        <span class="pms-kpi-link tone-purple">Review &amp; Approve <i class="bi bi-arrow-right"></i></span>
+    </a>
+</div>
+@endif
+@endif
+
 <div class="card">
     <div class="card-header d-flex flex-wrap gap-2 align-items-center">
         {{-- Search & Filters --}}
@@ -16,7 +76,7 @@
             @endif
             <input type="text" name="search" id="filter-search" class="form-control form-control-sm" placeholder="Search request no, patient…" value="{{ request('search') }}" style="max-width:220px">
             <select name="status" id="filter-status" class="form-select form-select-sm" style="max-width:140px">
-                <option value="">All Statuses</option>
+                <option value="">{{ $isTrackingView ? 'Active Worklist' : 'All Statuses' }}</option>
                 @foreach($statuses as $s)<option value="{{ $s }}" {{ request('status')===$s ? 'selected':'' }}>{{ $s }}</option>@endforeach
             </select>
             <select name="modality" id="filter-modality" class="form-select form-select-sm" style="max-width:140px">
@@ -25,7 +85,7 @@
             </select>
             <button class="btn btn-primary btn-sm d-none">Filter</button>
             @if(request()->hasAny(['search','status','modality']))
-                <a href="{{ route('radiology.requests.index') }}" class="btn btn-outline-secondary btn-sm" id="filter-clear">Clear</a>
+                <a href="{{ route('radiology.requests.index', $isTrackingView ? ['view' => 'tracking'] : []) }}" class="btn btn-outline-secondary btn-sm" id="filter-clear">Clear</a>
             @endif
         </form>
         @if(auth()->user()->hasRole('doctor'))
@@ -39,13 +99,24 @@
                     <tr>
                         <th>Request No</th><th>Patient</th><th>Doctor</th>
                         <th>Modality</th><th>Body Part</th><th>Priority</th>
-                        <th>Status</th><th>Date</th><th>Actions</th>
+                        <th>Status</th>
+                        @if($isTrackingView)
+                            <th>Imaging Files</th>
+                            <th>Interpretation</th>
+                        @else
+                            <th>Date</th>
+                        @endif
+                        <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody id="rad-requests-table-body">
                 @forelse($radiologyRequests as $req)
+                @php
+                    $showUrl = route('radiology.requests.show', $isTrackingView ? [$req, 'from' => 'worklist'] : $req);
+                    $scanCount = $req->images->count();
+                @endphp
                 <tr>
-                    <td><a href="{{ route('radiology.requests.show', $req) }}" class="fw-semibold">{{ $req->request_no }}</a></td>
+                    <td><a href="{{ $showUrl }}" class="fw-semibold">{{ $req->request_no }}</a></td>
                     <td>
                         {{ $req->patient->last_name }}, {{ $req->patient->first_name }}<br>
                         <small class="text-muted">{{ $req->patient->patient_no }}</small>
@@ -55,19 +126,47 @@
                     <td>{{ $req->body_part }}</td>
                     <td><span class="badge bg-{{ $req->priority==='STAT'?'danger':($req->priority==='Urgent'?'warning text-dark':'secondary') }}">{{ $req->priority }}</span></td>
                     <td><span class="badge bg-{{ $req->statusBadge }}">{{ $req->status }}</span></td>
-                    <td><small>{{ $req->requested_at->format('M d, Y H:i') }}</small></td>
+                    @if($isTrackingView)
+                        <td>
+                            <a href="{{ $showUrl }}#{{ in_array($req->status, ['Scheduled', 'In Progress']) && auth()->user()->can('uploadImage', $req) && $scanCount === 0 ? 'imaging-upload-section' : 'imaging-files-section' }}"
+                               class="badge text-decoration-none {{ $scanCount > 0 ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-light text-muted border' }}">
+                                <i class="bi bi-images me-1"></i>{{ $scanCount }} {{ $scanCount === 1 ? 'file' : 'files' }}
+                            </a>
+                        </td>
+                        <td>
+                            @if($req->report)
+                                <span class="badge bg-{{ $req->report->statusBadge }}">{{ $req->report->status }}</span>
+                            @elseif($req->status === 'Completed')
+                                <span class="badge bg-warning-subtle text-warning-emphasis border">Ready for Findings</span>
+                            @else
+                                <span class="text-muted small">Pending Exam</span>
+                            @endif
+                        </td>
+                    @else
+                        <td><small>{{ $req->requested_at->format('M d, Y H:i') }}</small></td>
+                    @endif
                     <td>
                         @php
                             $rowActions = [
                                 [
                                     'type' => 'link',
-                                    'url' => route('radiology.requests.show', $req),
-                                    'title' => 'View Request Details',
+                                    'url' => $showUrl,
+                                    'title' => $isTrackingView ? 'Open Examination Workspace' : 'View Request Details',
                                     'icon' => 'bi-eye',
                                     'btn_class' => 'action-view',
                                     'text_class' => 'text-primary'
                                 ]
                             ];
+                            if ($isTrackingView && in_array($req->status, ['Scheduled', 'In Progress']) && auth()->user()->can('uploadImage', $req)) {
+                                $rowActions[] = [
+                                    'type' => 'link',
+                                    'url' => $showUrl . '#imaging-upload-section',
+                                    'title' => 'Upload / View Imaging Files',
+                                    'icon' => 'bi-cloud-arrow-up',
+                                    'btn_class' => 'action-info',
+                                    'text_class' => 'text-info'
+                                ];
+                            }
                             if ($req->status === 'Pending' && auth()->user()->can('schedule', $req)) {
                                 $rowActions[] = [
                                     'type' => 'form',
@@ -103,7 +202,7 @@
                                 $rowActions[] = [
                                     'type' => 'link',
                                     'url' => route('radiology.reports.create') . '?radiology_request_id=' . $req->id,
-                                    'title' => 'Encode Diagnostic Report',
+                                    'title' => 'Encode Examination Findings',
                                     'icon' => 'bi-journal-medical',
                                     'btn_class' => 'action-success',
                                     'text_class' => 'text-success'
@@ -112,7 +211,7 @@
                                 $rowActions[] = [
                                     'type' => 'link',
                                     'url' => route('radiology.reports.show', $req->report),
-                                    'title' => 'View Diagnostic Report',
+                                    'title' => $req->report->status === 'Draft' ? 'Review / Finalize Result' : 'View Diagnostic Report',
                                     'icon' => 'bi-file-earmark-medical',
                                     'btn_class' => 'action-info',
                                     'text_class' => 'text-info'
@@ -130,57 +229,36 @@
                                 ];
                             }
 
-                            $actionCount = count($rowActions);
-                            $directLimit = ($actionCount <= 3) ? $actionCount : 2;
                         @endphp
-                        <div class="table-actions">
-                            @foreach(array_slice($rowActions, 0, $directLimit) as $act)
-                                @if($act['type'] === 'link')
-                                    <a href="{{ $act['url'] }}" class="table-action-btn {{ $act['btn_class'] }}" title="{{ $act['title'] }}" aria-label="{{ $act['title'] }}">
-                                        <i class="bi {{ $act['icon'] }}"></i>
-                                    </a>
-                                @elseif($act['type'] === 'form')
-                                    <form action="{{ $act['url'] }}" method="POST" class="d-inline">
-                                        @csrf
-                                        @method($act['method'] ?? 'POST')
-                                        <button type="submit" class="table-action-btn {{ $act['btn_class'] }}" title="{{ $act['title'] }}" aria-label="{{ $act['title'] }}" @if(!empty($act['confirm'])) data-confirm="{{ $act['confirm'] }}" @endif>
-                                            <i class="bi {{ $act['icon'] }}"></i>
-                                        </button>
-                                    </form>
-                                @endif
+                        <x-kebab-menu label="Actions for {{ $req->request_no }}">
+                            @foreach($rowActions as $act)
+                                <li>
+                                    @if($act['type'] === 'link')
+                                        <a class="dropdown-item" href="{{ $act['url'] }}">
+                                            <i class="bi {{ $act['icon'] }} {{ $act['text_class'] ?? '' }}"></i>{{ $act['title'] }}
+                                        </a>
+                                    @elseif($act['type'] === 'form')
+                                        <form action="{{ $act['url'] }}" method="POST">
+                                            @csrf
+                                            @method($act['method'] ?? 'POST')
+                                            <button type="submit" class="dropdown-item {{ $act['text_class'] ?? '' }}" @if(!empty($act['confirm'])) data-confirm="{{ $act['confirm'] }}" @endif>
+                                                <i class="bi {{ $act['icon'] }}"></i>{{ $act['title'] }}
+                                            </button>
+                                        </form>
+                                    @endif
+                                </li>
                             @endforeach
-
-                            @if($actionCount > 3)
-                                <div class="dropdown d-inline">
-                                    <button class="table-action-btn dropdown-toggle no-arrow" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="More Actions" aria-label="More Actions">
-                                        <i class="bi bi-three-dots"></i>
-                                    </button>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 small">
-                                        @foreach(array_slice($rowActions, $directLimit) as $act)
-                                            <li>
-                                                @if($act['type'] === 'link')
-                                                    <a class="dropdown-item small" href="{{ $act['url'] }}">
-                                                        <i class="bi {{ $act['icon'] }} me-2 {{ $act['text_class'] ?? '' }}"></i>{{ $act['title'] }}
-                                                    </a>
-                                                @elseif($act['type'] === 'form')
-                                                    <form action="{{ $act['url'] }}" method="POST">
-                                                        @csrf
-                                                        @method($act['method'] ?? 'POST')
-                                                        <button type="submit" class="dropdown-item small {{ $act['text_class'] ?? '' }}" @if(!empty($act['confirm'])) data-confirm="{{ $act['confirm'] }}" @endif>
-                                                            <i class="bi {{ $act['icon'] }} me-2"></i>{{ $act['title'] }}
-                                                        </button>
-                                                    </form>
-                                                @endif
-                                            </li>
-                                        @endforeach
-                                    </ul>
-                                </div>
-                            @endif
-                        </div>
+                            @include('partials._secure_export_menu_items', [
+                                'resourceType' => 'radiology_request',
+                                'resourceId'   => $req->id,
+                                'label'        => 'Radiology Request — ' . $req->request_no,
+                                'divider'      => true,
+                            ])
+                        </x-kebab-menu>
                     </td>
                 </tr>
                 @empty
-                <tr><td colspan="9" class="text-center py-4 text-muted">No radiology requests found.</td></tr>
+                <tr><td colspan="{{ $isTrackingView ? 10 : 9 }}" class="text-center py-4 text-muted">{{ $isTrackingView ? 'No active examinations in the worklist.' : 'No radiology requests found.' }}</td></tr>
                 @endforelse
                 </tbody>
             </table>

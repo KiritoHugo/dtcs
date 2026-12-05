@@ -1,7 +1,7 @@
 @extends('layouts.guest')
 @section('title', 'Login')
-@section('card-title', 'Staff Sign In')
-@section('card-hint', 'Use your hospital email to continue.')
+@section('card-title', $dtcsSystemSettings['login_heading'] ?? 'Staff Sign In')
+@section('card-hint', $dtcsSystemSettings['login_subtitle'] ?? 'Use your hospital email to continue.')
 
 @section('content')
 

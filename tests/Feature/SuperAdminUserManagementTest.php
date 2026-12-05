@@ -88,7 +88,7 @@ class SuperAdminUserManagementTest extends TestCase
         $response = $this->actingAs($admin)->get(route('super-admin.users.index'));
         $response->assertStatus(403);
 
-        $postResponse = $this->actingAs($admin)->post(route('super-admin.users.store'), [
+        $postResponse = $this->actingAs($admin)->post('/super-admin/users', [
             'name' => 'Hacker Admin',
             'email' => 'hacker@dtcs.hospital',
             'role_slug' => 'super_admin',
@@ -118,99 +118,29 @@ class SuperAdminUserManagementTest extends TestCase
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 2. ACCOUNT CREATION TESTS (EVERY SUPPORTED ROLE)
+    // 2. USER CREATION REMOVED FROM SUPER ADMIN (OWNED BY ADMIN ONBOARDING)
     // ─────────────────────────────────────────────────────────────────────────
 
-    public function test_super_admin_can_create_user_with_any_supported_role(): void
+    public function test_super_admin_cannot_access_create_new_user_page_or_submit_creation(): void
     {
         $superAdmin = $this->createUser('super_admin');
 
-        $rolesToTest = [
-            'super_admin'    => 'New Super Admin',
-            'admin'          => 'New System Admin',
-            'doctor'         => 'Dr. New Clinician',
-            'med-tech'       => 'New Lab Technologist',
-            'radiologist'    => 'Dr. New Radiologist',
-            'pharmacist'     => 'New Pharmacist',
-            'dietitian'      => 'New Dietitian',
-            'or-coordinator' => 'New OR Coordinator',
-        ];
+        // Create New User button is absent from User Management index
+        $this->actingAs($superAdmin)
+            ->get(route('super-admin.users.index'))
+            ->assertStatus(200)
+            ->assertDontSee('Create New User');
 
-        foreach ($rolesToTest as $roleSlug => $name) {
-            $email = "test_{$roleSlug}_" . uniqid() . "@dtcs.hospital";
-
-            $response = $this->actingAs($superAdmin)->post(route('super-admin.users.store'), [
-                'role_slug'     => $roleSlug,
-                'name'          => $name,
-                'email'         => $email,
-                'employee_id'   => 'EMP-' . rand(10000, 99999),
-                'department'    => 'Clinical Unit',
-                'phone'         => '555-1234',
-                'password_mode' => 'manual',
-                'password'      => 'SecureP@ssword2026',
-                'reason'        => "Provisioning {$name} for hospital duty",
-            ]);
-
-            $response->assertRedirect(route('super-admin.users.index'));
-            $response->assertSessionHas('success');
-
-            $created = User::where('email', $email)->first();
-            $this->assertNotNull($created, "User for role {$roleSlug} was not created");
-            $this->assertTrue($created->hasRole($roleSlug), "User does not have role {$roleSlug}");
-            $this->assertTrue($created->is_active);
-
-            // Audit record verification
-            $log = ActivityLog::where('action', 'User Account Created')
-                ->where('description', 'LIKE', "%[{$email}]%")
-                ->first();
-            $this->assertNotNull($log, "Audit record for {$email} was not found");
-        }
-    }
-
-    public function test_super_admin_can_create_patient_portal_user_with_patient_chart(): void
-    {
-        $superAdmin = $this->createUser('super_admin');
-        $email = 'patient_' . uniqid() . '@dtcs.hospital';
-
-        $response = $this->actingAs($superAdmin)->post(route('super-admin.users.store'), [
-            'role_slug'         => 'patient',
-            'name'              => 'Alice Patient',
-            'email'             => $email,
-            'phone'             => '555-9876',
-            'password_mode'     => 'invite',
-            'patient_link_mode' => 'new',
-            'patient_dob'       => '1992-05-15',
-            'patient_gender'    => 'female',
-            'reason'            => 'Registering outpatient portal access',
-        ]);
-
-        $response->assertRedirect(route('super-admin.users.index'));
-
-        $user = User::where('email', $email)->first();
-        $this->assertNotNull($user);
-        $this->assertTrue($user->hasRole('patient'));
-        $this->assertNotNull($user->patient_id);
-
-        $patient = Patient::find($user->patient_id);
-        $this->assertNotNull($patient);
-        $this->assertEquals($user->id, $patient->user_id);
-        $this->assertEquals('Alice', $patient->first_name);
-    }
-
-    public function test_super_admin_cannot_create_user_with_duplicate_email(): void
-    {
-        $superAdmin = $this->createUser('super_admin');
-        $existing = $this->createUser('doctor');
-
-        $response = $this->actingAs($superAdmin)->post(route('super-admin.users.store'), [
+        // Direct GET and POST to Super Admin user creation endpoints return 403 Forbidden
+        $this->actingAs($superAdmin)->get('/super-admin/users/create')->assertStatus(403);
+        $this->actingAs($superAdmin)->post('/super-admin/users', [
             'role_slug'     => 'doctor',
-            'name'          => 'Duplicate Doctor',
-            'email'         => $existing->email,
-            'password_mode' => 'invite',
-            'reason'        => 'Should fail duplicate validation',
-        ]);
-
-        $response->assertSessionHasErrors('email');
+            'name'          => 'Blocked Creation',
+            'email'         => 'blocked_' . uniqid() . '@dtcs.hospital',
+            'password_mode' => 'manual',
+            'password'      => 'SecureP@ssword2026',
+            'reason'        => 'Should be blocked for Super Admin',
+        ])->assertStatus(403);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

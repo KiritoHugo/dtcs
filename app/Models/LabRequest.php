@@ -21,6 +21,15 @@ class LabRequest extends Model
         'doctor_id',
         'priority',
         'status',
+        'financial_status',
+        'billing_mode',
+        'emergency_billing_exception',
+        'billing_forwarding_status',
+        'external_billing_reference',
+        'billing_confirmed_at',
+        'subtotal_amount',
+        'surcharge_amount',
+        'total_amount',
         'clinical_notes',
         'specimen_type',
         'requested_at',
@@ -29,10 +38,52 @@ class LabRequest extends Model
     ];
 
     protected $casts = [
-        'requested_at' => 'datetime',
-        'received_at'  => 'datetime',
-        'completed_at' => 'datetime',
+        'requested_at'                => 'datetime',
+        'received_at'                 => 'datetime',
+        'completed_at'                => 'datetime',
+        'billing_confirmed_at'        => 'datetime',
+        'emergency_billing_exception' => 'boolean',
+        'subtotal_amount'             => 'decimal:2',
+        'surcharge_amount'            => 'decimal:2',
+        'total_amount'                => 'decimal:2',
     ];
+
+    public function billingForwarding()
+    {
+        return $this->hasOne(DiagnosticBillingForwarding::class, 'order_id')
+            ->where('order_type', DiagnosticBillingForwarding::ORDER_TYPE_LAB);
+    }
+
+    public function getFinancialStatusBadgeClassAttribute(): string
+    {
+        return match ($this->financial_status ?? DiagnosticBillingForwarding::FINANCIAL_UNPAID) {
+            DiagnosticBillingForwarding::FINANCIAL_PAID               => 'bg-success',
+            DiagnosticBillingForwarding::FINANCIAL_CHARGED_TO_ACCOUNT => 'bg-primary',
+            DiagnosticBillingForwarding::FINANCIAL_WAIVED             => 'bg-info text-dark',
+            DiagnosticBillingForwarding::FINANCIAL_REFUNDED           => 'bg-secondary',
+            default                                                   => 'bg-warning text-dark',
+        };
+    }
+
+    /**
+     * Financial status never blocks emergency clinical execution or inpatient clinical workflow.
+     */
+    public function canProceedClinically(): bool
+    {
+        if (in_array($this->status, ['Cancelled', 'Completed'], true)) {
+            return false;
+        }
+
+        if ($this->emergency_billing_exception || $this->priority === 'Emergency' || $this->billing_mode === DiagnosticBillingForwarding::MODE_INPATIENT) {
+            return true;
+        }
+
+        return in_array($this->financial_status, [
+            DiagnosticBillingForwarding::FINANCIAL_PAID,
+            DiagnosticBillingForwarding::FINANCIAL_CHARGED_TO_ACCOUNT,
+            DiagnosticBillingForwarding::FINANCIAL_WAIVED,
+        ], true);
+    }
 
     public function patient(): BelongsTo
     {

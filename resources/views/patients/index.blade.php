@@ -37,10 +37,20 @@
                     <td>{{ $p->blood_type ?? '—' }}</td>
                     <td><span class="badge hims-badge-{{ strtolower($p->patient_type ?? '') === 'inpatient' ? 'blue' : (strtolower($p->patient_type ?? '') === 'emergency' ? 'red' : 'green') }}">{{ $p->patient_type }}</span></td>
                     <td>{{ $p->phone ?? '—' }}</td>
-                    <td>
-                        <div class="table-actions">
-                            <a href="{{ route('patients.show', $p) }}" class="table-action-btn action-view" title="View Patient Details" aria-label="View Patient Details"><i class="bi bi-eye"></i></a>
-                        </div>
+                    <td class="text-end">
+                        <x-kebab-menu label="Actions for {{ $p->patient_no }}">
+                            <li>
+                                <a href="{{ route('patients.show', $p) }}" class="dropdown-item">
+                                    <i class="bi bi-eye text-primary"></i> View Patient Details
+                                </a>
+                            </li>
+                            @include('partials._secure_export_menu_items', [
+                                'resourceType' => 'patient',
+                                'resourceId'   => $p->id,
+                                'label'        => 'Patient Record — ' . $p->patient_no,
+                                'divider'      => true,
+                            ])
+                        </x-kebab-menu>
                     </td>
                 </tr>
                 @empty

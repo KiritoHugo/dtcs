@@ -767,6 +767,11 @@
                     <span>Ward / Bed: <strong>{{ $patient->ward }} / {{ $patient->bed_number ?: 'N/A' }}</strong></span>
                 </div>
             @endif
+            @include('partials._secure_export_actions', [
+                'resourceType' => 'patient',
+                'resourceId'   => $patient->id,
+                'label'        => 'Patient Record — ' . $patient->patient_no,
+            ])
             <a href="{{ route('patients.index') }}" class="pp-btn-back">
                 <i class="bi bi-arrow-left"></i>
                 <span>Patient Directory</span>

@@ -70,7 +70,8 @@ class OtpVerification extends Model
      */
     public function isExhausted(): bool
     {
-        return $this->attempts >= config('otp.max_attempts', 5);
+        $maxAttempts = (int) app(\App\Services\Settings\SettingsService::class)->get('system.otp_max_attempts', config('otp.max_attempts', 5));
+        return $this->attempts >= max(1, $maxAttempts);
     }
 
     /**

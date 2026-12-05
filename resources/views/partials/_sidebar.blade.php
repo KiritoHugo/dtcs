@@ -16,267 +16,155 @@
 
 @if($role === 'super_admin')
 {{-- ────────────────────────────────────────────────────────────
-     SUPER ADMIN: Master System Authority & Governance
+     DTCS SUPER ADMIN: Centralized System Governance & Monitoring
 ──────────────────────────────────────────────────────────── --}}
 <div class="sb-nav-label" style="margin-top:.5rem;">MAIN</div>
 <a href="{{ route('super-admin.dashboard') }}" class="nav-link {{ request()->routeIs('super-admin.dashboard') ? 'active' : '' }}">
-    <i class="bi bi-speedometer2 text-primary"></i> Dashboard
+    <i class="bi bi-speedometer2"></i> Dashboard
 </a>
 
-<div class="sb-nav-label" style="margin-top:.5rem;">ACCESS & GOVERNANCE</div>
+<div class="sb-nav-label" style="margin-top:.5rem;">ACCESS &amp; GOVERNANCE</div>
 <a href="{{ route('super-admin.users.index') }}" class="nav-link {{ request()->routeIs('super-admin.users.*') || request()->routeIs('admin.users.*') || request()->routeIs('super-admin.admins.*') ? 'active' : '' }}">
     <i class="bi bi-people"></i> User Management
 </a>
 <a href="{{ route('admin.roles.index') }}" class="nav-link {{ request()->routeIs('admin.roles.*') ? 'active' : '' }}">
-    <i class="bi bi-shield-lock"></i> Roles & Permissions
+    <i class="bi bi-shield-lock"></i> Roles &amp; Permissions
 </a>
 
-<div class="sb-nav-label" style="margin-top:.5rem;">DEPARTMENTS & SERVICES</div>
-<a href="{{ route('super-admin.departments.index') }}" class="nav-link {{ request()->routeIs('super-admin.departments.*') ? 'active' : '' }}">
-    <i class="bi bi-diagram-3"></i> Department Management
+<div class="sb-nav-label" style="margin-top:.5rem;">SYSTEM MONITORING</div>
+<a href="{{ route('super-admin.monitoring.subsystems') }}" class="nav-link {{ request()->routeIs('super-admin.monitoring.subsystems*') ? 'active' : '' }}">
+    <i class="bi bi-heart-pulse"></i> Subsystem Health Monitoring
 </a>
-<a href="{{ route('super-admin.services.diagnostic') }}" class="nav-link {{ request()->routeIs('super-admin.services.diagnostic*') ? 'active' : '' }}">
-    <i class="bi bi-clipboard2-pulse"></i> Diagnostic Services Configuration
+<a href="{{ route('super-admin.monitoring.performance') }}" class="nav-link {{ request()->routeIs('super-admin.monitoring.performance*') ? 'active' : '' }}">
+    <i class="bi bi-cpu"></i> System Performance
 </a>
-<a href="{{ route('pharmacy.products.index') }}" class="nav-link {{ request()->routeIs('pharmacy.products.*') ? 'active' : '' }}">
-    <i class="bi bi-tags"></i> Pharmacy Product Catalog &amp; Pricing
+<a href="{{ route('super-admin.monitoring.database') }}" class="nav-link {{ request()->routeIs('super-admin.monitoring.database*') ? 'active' : '' }}">
+    <i class="bi bi-database-check"></i> Database Monitoring
+</a>
+<a href="{{ route('super-admin.monitoring.integrations') }}" class="nav-link {{ request()->routeIs('super-admin.monitoring.integrations*') ? 'active' : '' }}">
+    <i class="bi bi-plug"></i> Integration Monitoring
 </a>
 
-<div class="sb-nav-label" style="margin-top:.5rem;">SUBSYSTEM MONITORING</div>
-<a href="{{ route('surgery.dashboard') }}" class="nav-link {{ $sorActive ? 'active' : '' }}">
-    <i class="bi bi-heart-pulse"></i> SORS Monitoring
-</a>
-<button class="nav-link sb-group-toggle {{ $pmsActive || request()->routeIs('reports.pharmacy.*') ? 'active' : '' }}"
-        data-bs-toggle="collapse" data-bs-target="#grp-sa-pms"
-        aria-expanded="{{ $pmsActive || request()->routeIs('reports.pharmacy.*') ? 'true' : 'false' }}" aria-controls="grp-sa-pms">
-    <i class="bi bi-capsule"></i>
-    <span class="sb-group-label">Pharmacy <span class="sb-badge">PMS</span></span>
-    <i class="bi bi-chevron-down sb-chevron"></i>
-</button>
-<div class="collapse {{ $pmsActive || request()->routeIs('reports.pharmacy.*') ? 'show' : '' }}" id="grp-sa-pms">
-    <div class="sb-group-body">
-        <a href="{{ route('pharmacy.dashboard') }}" class="nav-link sb-sub {{ request()->routeIs('pharmacy.dashboard') ? 'active' : '' }}">
-            <i class="bi bi-speedometer2"></i> Overview
-        </a>
-        <a href="{{ route('pharmacy.prescriptions.index') }}" class="nav-link sb-sub {{ request()->routeIs('pharmacy.prescriptions.*') ? 'active' : '' }}">
-            <i class="bi bi-clipboard2-pulse"></i> Prescription Monitoring
-        </a>
-        <a href="{{ route('pharmacy.medicines.index') }}" class="nav-link sb-sub {{ request()->routeIs('pharmacy.medicines.*') ? 'active' : '' }}">
-            <i class="bi bi-box-seam"></i> Inventory Monitoring
-        </a>
-        <a href="{{ route('reports.pharmacy.activity') }}" class="nav-link sb-sub {{ request()->routeIs('reports.pharmacy.*') ? 'active' : '' }}">
-            <i class="bi bi-bar-chart"></i> Pharmacy Reports
-        </a>
-        <a href="{{ route('super-admin.audit-vault.index', ['module' => 'Pharmacy']) }}" class="nav-link sb-sub {{ request()->routeIs('super-admin.audit-vault.*') && request('module') === 'Pharmacy' ? 'active' : '' }}">
-            <i class="bi bi-clock-history"></i> Audit History
-        </a>
-    </div>
-</div>
-<button class="nav-link sb-group-toggle {{ $dnmActive ? 'active' : '' }}"
-        data-bs-toggle="collapse" data-bs-target="#grp-sa-dnms"
-        aria-expanded="{{ $dnmActive ? 'true' : 'false' }}" aria-controls="grp-sa-dnms">
-    <i class="bi bi-apple"></i>
-    <span class="sb-group-label">DNMS Monitoring <span class="sb-badge">RO</span></span>
-    <i class="bi bi-chevron-down sb-chevron"></i>
-</button>
-<div class="collapse {{ $dnmActive ? 'show' : '' }}" id="grp-sa-dnms">
-    <div class="sb-group-body">
-        <a href="{{ route('diet.dashboard') }}" class="nav-link sb-sub {{ request()->routeIs('diet.dashboard') ? 'active' : '' }}">
-            <i class="bi bi-speedometer2"></i> DNMS Overview
-        </a>
-        <a href="{{ route('diet.requests.index') }}" class="nav-link sb-sub {{ request()->routeIs('diet.requests.*') ? 'active' : '' }}">
-            <i class="bi bi-clipboard2-pulse"></i> Diet Orders
-        </a>
-        <a href="{{ route('diet.plans.index') }}" class="nav-link sb-sub {{ request()->routeIs('diet.plans.*') ? 'active' : '' }}">
-            <i class="bi bi-journal-medical"></i> Diet Plans &amp; Meals
-        </a>
-        <a href="{{ route('diet.monitoring') }}" class="nav-link sb-sub {{ request()->routeIs('diet.monitoring') ? 'active' : '' }}">
-            <i class="bi bi-binoculars"></i> Operational Monitor
-        </a>
-        <a href="{{ route('reports.diet.activity') }}" class="nav-link sb-sub {{ request()->routeIs('reports.diet.*') ? 'active' : '' }}">
-            <i class="bi bi-bar-chart"></i> Nutrition Reports
-        </a>
-    </div>
-</div>
-
-<div class="sb-nav-label" style="margin-top:.5rem;">MONITORING & REPORTS</div>
-<a href="{{ route('reports.index') }}" class="nav-link {{ $reportsActive ? 'active' : '' }}">
-    <i class="bi bi-bar-chart-line"></i> Reports & Analytics
-</a>
-<a href="{{ route('reports.surgery.activity') }}" class="nav-link {{ request()->routeIs('reports.surgery.*') ? 'active' : '' }}">
-    <i class="bi bi-file-earmark-bar-graph"></i> Surgery Reports
+<div class="sb-nav-label" style="margin-top:.5rem;">MONITORING &amp; AUDIT</div>
+<a href="{{ route('super-admin.analytics.index') }}" class="nav-link {{ request()->routeIs('super-admin.analytics.*') ? 'active' : '' }}">
+    <i class="bi bi-graph-up-arrow"></i> System Analytics
 </a>
 <a href="{{ route('super-admin.audit-vault.index') }}" class="nav-link {{ request()->routeIs('super-admin.audit-vault.*') ? 'active' : '' }}">
     <i class="bi bi-journal-check"></i> Audit Logs
 </a>
 
-<div class="sb-nav-label" style="margin-top:.5rem;">SYSTEM & SECURITY</div>
+<div class="sb-nav-label" style="margin-top:.5rem;">SYSTEM &amp; SECURITY</div>
 <a href="{{ route('super-admin.settings.index') }}" class="nav-link {{ request()->routeIs('super-admin.settings.*') ? 'active' : '' }}">
     <i class="bi bi-shield-check"></i> Security Settings
 </a>
 <a href="{{ route('super-admin.backup.index') }}" class="nav-link {{ request()->routeIs('super-admin.backup.*') ? 'active' : '' }}">
-    <i class="bi bi-database-down"></i> Backup & Recovery
+    <i class="bi bi-database-down"></i> Backup &amp; Recovery
 </a>
-<a href="{{ route('admin.hospital-settings.index') }}" class="nav-link {{ request()->routeIs('admin.hospital-settings.*') ? 'active' : '' }}">
-    <i class="bi bi-gear"></i> System Settings
+<a href="{{ route('super-admin.system-settings.index') }}" class="nav-link {{ request()->routeIs('super-admin.system-settings.*') ? 'active' : '' }}">
+    <i class="bi bi-sliders"></i> System Settings
 </a>
 
 @elseif($role === 'admin')
-{{-- ──────────────────────────────
-     ADMIN: collapsible dropdowns
-────────────────────────────── --}}
+{{-- ────────────────────────────────────────────────────────────
+     DTCS ADMIN: Hospital Operations & Administrative Oversight
+──────────────────────────────────────────────────────────── --}}
+@php
+    $adminUser = auth()->user();
+    $canApproveSors = $adminUser?->hasPermission('sors.schedules.approve') ?? false;
+    $canAccessPricing = $adminUser && (
+        $adminUser->hasPermission('lis.pricing.manage')
+        || $adminUser->hasPermission('ris.pricing.manage')
+        || $adminUser->hasPermission('lis.pricing.view')
+        || $adminUser->hasPermission('ris.pricing.view')
+    );
+    $subsystemOverviewActive = request()->routeIs('lab.*')
+        || request()->routeIs('radiology.*')
+        || request()->routeIs('pharmacy.*')
+        || request()->routeIs('surgery.*')
+        || request()->routeIs('diet.*');
+    $adminReportsActive = request()->routeIs('reports.*');
+@endphp
 
 <div class="sb-nav-label" style="margin-top:.5rem;">MAIN</div>
 <a href="{{ route('admin.dashboard') }}" class="nav-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
     <i class="bi bi-speedometer2"></i> Dashboard
 </a>
 
-<div class="sb-nav-label" style="margin-top:.5rem;">DTCS CLINICAL MODULES</div>
-
-{{-- ── Laboratory (LIS) ── --}}
-<button class="nav-link sb-group-toggle {{ $labActive ? 'active' : '' }}"
-        data-bs-toggle="collapse" data-bs-target="#grp-lab"
-        aria-expanded="{{ $labActive ? 'true' : 'false' }}" aria-controls="grp-lab">
-    <i class="bi bi-clipboard2-pulse"></i>
-    <span class="sb-group-label">Laboratory <span class="sb-badge">LIS</span></span>
-    <i class="bi bi-chevron-down sb-chevron"></i>
-</button>
-<div class="collapse {{ $labActive ? 'show' : '' }}" id="grp-lab">
-    <div class="sb-group-body">
-        <a href="{{ route('lab.dashboard') }}" class="nav-link sb-sub {{ request()->routeIs('lab.dashboard') ? 'active' : '' }}">
-            <i class="bi bi-grid-1x2"></i> Overview
-        </a>
-        <a href="{{ route('lab.requests.index') }}" class="nav-link sb-sub {{ request()->routeIs('lab.requests.*') ? 'active' : '' }}">
-            <i class="bi bi-list-task"></i> Lab Requests
-        </a>
-        <a href="{{ route('lab.results.index') }}" class="nav-link sb-sub {{ request()->routeIs('lab.results.*') ? 'active' : '' }}">
-            <i class="bi bi-journal-medical"></i> Lab Results
-        </a>
-    </div>
-</div>
-
-{{-- ── Radiology (RIS) ── --}}
-<button class="nav-link sb-group-toggle {{ $radActive ? 'active' : '' }}"
-        data-bs-toggle="collapse" data-bs-target="#grp-rad"
-        aria-expanded="{{ $radActive ? 'true' : 'false' }}" aria-controls="grp-rad">
-    <i class="bi bi-activity"></i>
-    <span class="sb-group-label">Radiology <span class="sb-badge">RIS</span></span>
-    <i class="bi bi-chevron-down sb-chevron"></i>
-</button>
-<div class="collapse {{ $radActive ? 'show' : '' }}" id="grp-rad">
-    <div class="sb-group-body">
-        <a href="{{ route('radiology.dashboard') }}" class="nav-link sb-sub {{ request()->routeIs('radiology.dashboard') ? 'active' : '' }}">
-            <i class="bi bi-grid-1x2"></i> Overview
-        </a>
-        <a href="{{ route('radiology.requests.index') }}" class="nav-link sb-sub {{ request()->routeIs('radiology.requests.*') ? 'active' : '' }}">
-            <i class="bi bi-image"></i> Imaging Requests
-        </a>
-        <a href="{{ route('radiology.reports.index') }}" class="nav-link sb-sub {{ request()->routeIs('radiology.reports.*') ? 'active' : '' }}">
-            <i class="bi bi-file-text"></i> Reports
-        </a>
-    </div>
-</div>
-
-{{-- ── Pharmacy (PMS) — Admin Read-Only Monitoring ── --}}
-<button class="nav-link sb-group-toggle {{ $pmsActive || request()->routeIs('reports.pharmacy.*') ? 'active' : '' }}"
-        data-bs-toggle="collapse" data-bs-target="#grp-pms"
-        aria-expanded="{{ $pmsActive || request()->routeIs('reports.pharmacy.*') ? 'true' : 'false' }}" aria-controls="grp-pms">
-    <i class="bi bi-capsule"></i>
-    <span class="sb-group-label">Pharmacy <span class="sb-badge">PMS</span></span>
-    <i class="bi bi-chevron-down sb-chevron"></i>
-</button>
-<div class="collapse {{ $pmsActive || request()->routeIs('reports.pharmacy.*') ? 'show' : '' }}" id="grp-pms">
-    <div class="sb-group-body">
-        <a href="{{ route('pharmacy.dashboard') }}" class="nav-link sb-sub {{ request()->routeIs('pharmacy.dashboard') ? 'active' : '' }}">
-            <i class="bi bi-speedometer2"></i> Overview
-        </a>
-        <a href="{{ route('pharmacy.prescriptions.index') }}" class="nav-link sb-sub {{ request()->routeIs('pharmacy.prescriptions.*') ? 'active' : '' }}">
-            <i class="bi bi-clipboard2-pulse"></i> Prescription Monitoring
-        </a>
-        <a href="{{ route('pharmacy.medicines.index') }}" class="nav-link sb-sub {{ request()->routeIs('pharmacy.medicines.*') ? 'active' : '' }}">
-            <i class="bi bi-box-seam"></i> Inventory Monitoring
-        </a>
-        <a href="{{ route('reports.pharmacy.activity') }}" class="nav-link sb-sub {{ request()->routeIs('reports.pharmacy.*') ? 'active' : '' }}">
-            <i class="bi bi-bar-chart"></i> Pharmacy Reports
-        </a>
-    </div>
-</div>
-
-{{-- ── Surgery (SORS) ── --}}
-<button class="nav-link sb-group-toggle {{ $sorActive ? 'active' : '' }}"
-        data-bs-toggle="collapse" data-bs-target="#grp-sor"
-        aria-expanded="{{ $sorActive ? 'true' : 'false' }}" aria-controls="grp-sor">
-    <i class="bi bi-heart-pulse"></i>
-    <span class="sb-group-label">Surgery <span class="sb-badge">SORS</span></span>
-    <i class="bi bi-chevron-down sb-chevron"></i>
-</button>
-<div class="collapse {{ $sorActive ? 'show' : '' }}" id="grp-sor">
-    <div class="sb-group-body">
-        <a href="{{ route('surgery.dashboard') }}" class="nav-link sb-sub {{ request()->routeIs('surgery.dashboard') ? 'active' : '' }}">
-            <i class="bi bi-grid-1x2"></i> Overview
-        </a>
-        <a href="{{ route('surgery.requests.index') }}" class="nav-link sb-sub {{ request()->routeIs('surgery.requests.*') ? 'active' : '' }}">
-            <i class="bi bi-scissors"></i> Surgery Requests
-        </a>
-        <a href="{{ route('surgery.schedules.index') }}" class="nav-link sb-sub {{ request()->routeIs('surgery.schedules.*') ? 'active' : '' }}">
-            <i class="bi bi-calendar3"></i> OR Schedules
-        </a>
-        <a href="{{ route('surgery.calendar') }}" class="nav-link sb-sub {{ request()->routeIs('surgery.calendar') ? 'active' : '' }}">
-            <i class="bi bi-calendar-week"></i> Surgery Calendar
-        </a>
-    </div>
-</div>
-
-{{-- ── Nutrition / Diet (DNMS) ── --}}
-<button class="nav-link sb-group-toggle {{ $dnmActive ? 'active' : '' }}"
-        data-bs-toggle="collapse" data-bs-target="#grp-dnm"
-        aria-expanded="{{ $dnmActive ? 'true' : 'false' }}" aria-controls="grp-dnm">
-    <i class="bi bi-apple"></i>
-    <span class="sb-group-label">Nutrition <span class="sb-badge">DNMS</span></span>
-    <i class="bi bi-chevron-down sb-chevron"></i>
-</button>
-<div class="collapse {{ $dnmActive ? 'show' : '' }}" id="grp-dnm">
-    <div class="sb-group-body">
-        <a href="{{ route('diet.dashboard') }}" class="nav-link sb-sub {{ request()->routeIs('diet.dashboard') ? 'active' : '' }}">
-            <i class="bi bi-speedometer2"></i> DNMS Overview
-        </a>
-        <a href="{{ route('diet.requests.index') }}" class="nav-link sb-sub {{ request()->routeIs('diet.requests.*') ? 'active' : '' }}">
-            <i class="bi bi-clipboard2-pulse"></i> Diet Orders
-        </a>
-        <a href="{{ route('diet.plans.index') }}" class="nav-link sb-sub {{ request()->routeIs('diet.plans.*') ? 'active' : '' }}">
-            <i class="bi bi-journal-medical"></i> Diet Plans &amp; Meals
-        </a>
-        <a href="{{ route('diet.monitoring') }}" class="nav-link sb-sub {{ request()->routeIs('diet.monitoring') ? 'active' : '' }}">
-            <i class="bi bi-binoculars"></i> Operational Monitor
-        </a>
-        <a href="{{ route('reports.diet.activity') }}" class="nav-link sb-sub {{ request()->routeIs('reports.diet.*') ? 'active' : '' }}">
-            <i class="bi bi-bar-chart"></i> Nutrition Reports
-        </a>
-    </div>
-</div>
-
-{{-- ── Patients ── --}}
-<div class="sb-nav-label" style="margin-top:.5rem;">PATIENTS</div>
-<a href="{{ route('patients.index') }}" class="nav-link {{ $patientsActive ? 'active' : '' }}">
-    <i class="bi bi-people"></i> Patient Directory
-</a>
-
-{{-- ── Monitoring & Reports ── --}}
-<div class="sb-nav-label" style="margin-top:.5rem;">MONITORING & REPORTS</div>
+<div class="sb-nav-label" style="margin-top:.5rem;">HOSPITAL OPERATIONS</div>
 <a href="{{ route('admin.operations.index') }}" class="nav-link {{ request()->routeIs('admin.operations.*') ? 'active' : '' }}">
     <i class="bi bi-activity"></i> Operations Monitor
 </a>
-<a href="{{ route('reports.index') }}" class="nav-link {{ $reportsActive ? 'active' : '' }}">
-    <i class="bi bi-bar-chart-line"></i> Reports & Analytics
+<a href="{{ route('admin.appointments.index') }}" class="nav-link {{ request()->routeIs('admin.appointments.*') ? 'active' : '' }}">
+    <i class="bi bi-calendar-check"></i> Outpatient Appointments
 </a>
-<a href="{{ route('reports.surgery.activity') }}" class="nav-link {{ request()->routeIs('reports.surgery.*') ? 'active' : '' }}">
-    <i class="bi bi-file-earmark-bar-graph"></i> Surgery Reports
+<a href="{{ route('patients.index') }}" class="nav-link {{ $patientsActive ? 'active' : '' }}">
+    <i class="bi bi-folder2-open"></i> Patient Directory
 </a>
+<a href="{{ route('admin.patients.intake') }}" class="nav-link {{ request()->routeIs('admin.patients.intake*') || request()->routeIs('admin.patients.link-portal') ? 'active' : '' }}">
+    <i class="bi bi-person-vcard"></i> Patient Portal Linking
+</a>
+@if($canApproveSors)
+<a href="{{ route('admin.sors-approvals.index') }}" class="nav-link {{ request()->routeIs('admin.sors-approvals.*') ? 'active' : '' }}">
+    <i class="bi bi-calendar2-check"></i> SORS Schedule Approvals
+</a>
+@endif
+
+<div class="sb-nav-label" style="margin-top:.5rem;">PERSONNEL &amp; DEPARTMENTS</div>
 <a href="{{ route('admin.users.index') }}" class="nav-link {{ request()->routeIs('admin.users.*') ? 'active' : '' }}">
-    <i class="bi bi-people"></i> User Accounts
+    <i class="bi bi-people"></i> User Accounts Directory
+</a>
+<a href="{{ route('admin.doctors.index') }}" class="nav-link {{ request()->routeIs('admin.doctors.*') ? 'active' : '' }}">
+    <i class="bi bi-person-badge"></i> Doctor Accounts &amp; Provisioning
+</a>
+<a href="{{ route('admin.staff.index') }}" class="nav-link {{ request()->routeIs('admin.staff.*') ? 'active' : '' }}">
+    <i class="bi bi-person-workspace"></i> Staff Accounts
+</a>
+
+<div class="sb-nav-label" style="margin-top:.5rem;">CATALOG &amp; CONFIGURATION</div>
+@if($canAccessPricing)
+<a href="{{ route('admin.pricing.diagnostics.index') }}" class="nav-link {{ request()->routeIs('admin.pricing.*') ? 'active' : '' }}">
+    <i class="bi bi-tags"></i> Catalog &amp; Service Pricing
+</a>
+@endif
+<a href="{{ route('admin.hospital-settings.index') }}" class="nav-link {{ request()->routeIs('admin.hospital-settings.*') ? 'active' : '' }}">
+    <i class="bi bi-building-gear"></i> Hospital Settings &amp; Financial Rules
+</a>
+
+<div class="sb-nav-label" style="margin-top:.5rem;">OVERSIGHT &amp; REPORTS</div>
+<button class="nav-link sb-group-toggle {{ $subsystemOverviewActive ? 'active' : '' }}"
+        data-bs-toggle="collapse" data-bs-target="#grp-admin-subsystems"
+        aria-expanded="{{ $subsystemOverviewActive ? 'true' : 'false' }}" aria-controls="grp-admin-subsystems">
+    <i class="bi bi-grid-1x2"></i>
+    <span class="sb-group-label">Subsystem Overview</span>
+    <i class="bi bi-chevron-down sb-chevron"></i>
+</button>
+<div class="collapse {{ $subsystemOverviewActive ? 'show' : '' }}" id="grp-admin-subsystems">
+    <div class="sb-group-body">
+        <a href="{{ route('lab.dashboard') }}" class="nav-link sb-sub {{ request()->routeIs('lab.*') ? 'active' : '' }}">
+            <i class="bi bi-clipboard2-pulse"></i> Laboratory (LIS)
+        </a>
+        <a href="{{ route('radiology.dashboard') }}" class="nav-link sb-sub {{ request()->routeIs('radiology.*') ? 'active' : '' }}">
+            <i class="bi bi-activity"></i> Radiology (RIS)
+        </a>
+        <a href="{{ route('pharmacy.dashboard') }}" class="nav-link sb-sub {{ request()->routeIs('pharmacy.*') ? 'active' : '' }}">
+            <i class="bi bi-capsule"></i> Pharmacy (PMS)
+        </a>
+        <a href="{{ route('surgery.dashboard') }}" class="nav-link sb-sub {{ request()->routeIs('surgery.*') ? 'active' : '' }}">
+            <i class="bi bi-heart-pulse"></i> Surgery (SORS)
+        </a>
+        <a href="{{ route('diet.dashboard') }}" class="nav-link sb-sub {{ request()->routeIs('diet.*') ? 'active' : '' }}">
+            <i class="bi bi-apple"></i> Nutrition (DNMS)
+        </a>
+    </div>
+</div>
+<a href="{{ route('reports.index') }}" class="nav-link {{ $adminReportsActive ? 'active' : '' }}">
+    <i class="bi bi-bar-chart-line"></i> Reports &amp; Analytics
 </a>
 <a href="{{ route('admin.audit-logs.index') }}" class="nav-link {{ request()->routeIs('admin.audit-logs.*') ? 'active' : '' }}">
-    <i class="bi bi-journal-text"></i> System Audit Logs
+    <i class="bi bi-journal-text"></i> Operational Audit Logs
+</a>
+<a href="{{ route('admin.roles.index') }}" class="nav-link {{ request()->routeIs('admin.roles.*') ? 'active' : '' }}">
+    <i class="bi bi-shield-lock"></i> Roles &amp; Permissions
 </a>
 
 
@@ -521,15 +409,63 @@
 
 @else
 {{-- ── Single-Department Clinical Roles: Flat Direct Navigation ── --}}
+@if($role === 'radiology')
+@php
+    $risUser = auth()->user();
+    $isRisDashboardActive = request()->routeIs('radiology.dashboard') || request()->routeIs('dashboard');
+    $isRisWorklistActive  = (request()->routeIs('radiology.requests.index') && request('view') === 'tracking')
+        || (request()->routeIs('radiology.requests.show') && request('from') === 'worklist');
+    $isRisRequestsActive  = request()->routeIs('radiology.requests.*') && ! $isRisWorklistActive;
+@endphp
+<div class="sb-nav-label" style="margin-top:.5rem;">DASHBOARD</div>
+<a href="{{ route('dashboard') }}" class="nav-link {{ $isRisDashboardActive ? 'active' : '' }}">
+    <i class="bi bi-speedometer2"></i> Dashboard
+</a>
+
+<div class="sb-nav-label" style="margin-top:.5rem;">DIAGNOSTIC SERVICES</div>
+@if($risUser?->hasPermission('ris.requests.view'))
+<a href="{{ route('radiology.requests.index') }}" class="nav-link {{ $isRisRequestsActive ? 'active' : '' }}">
+    <i class="bi bi-list-task"></i> Radiology Requests
+</a>
+@endif
+@if($risUser?->hasPermission('ris.procedures.manage') || $risUser?->hasPermission('ris.requests.view'))
+<a href="{{ route('radiology.requests.index', ['view' => 'tracking']) }}" class="nav-link {{ $isRisWorklistActive ? 'active' : '' }}">
+    <i class="bi bi-clipboard2-pulse"></i> Examination Worklist
+</a>
+@endif
+@if($risUser?->hasPermission('diagnostics.results.view') || $risUser?->hasPermission('ris.reports.review') || $risUser?->hasPermission('ris.reports.prepare'))
+<a href="{{ route('radiology.results.index') }}" class="nav-link {{ request()->routeIs('radiology.results.*') ? 'active' : '' }}">
+    <i class="bi bi-journal-medical"></i> Radiology Results
+</a>
+@endif
+@if($risUser?->hasPermission('ris.reports.review') || $risUser?->hasPermission('ris.reports.prepare') || $risUser?->hasPermission('ris.reports.print'))
+<a href="{{ route('radiology.reports.index') }}" class="nav-link {{ request()->routeIs('radiology.reports.*') ? 'active' : '' }}">
+    <i class="bi bi-file-earmark-medical"></i> Radiology Reports
+</a>
+@endif
+
+@if($risUser?->hasPermission('ris.catalog.view'))
+<div class="sb-nav-label" style="margin-top:.5rem;">RADIOLOGY MANAGEMENT</div>
+<a href="{{ route('radiology.catalog.index') }}" class="nav-link {{ request()->routeIs('radiology.catalog.*') ? 'active' : '' }}">
+    <i class="bi bi-book-half"></i> Radiology Service Catalog
+</a>
+@endif
+
+@if($risUser?->hasPermission('ris.analytics.view'))
+<div class="sb-nav-label" style="margin-top:.5rem;">ANALYTICS</div>
+<a href="{{ route('reports.radiology.activity') }}" class="nav-link {{ request()->routeIs('reports.radiology.*') ? 'active' : '' }}">
+    <i class="bi bi-file-earmark-bar-graph"></i> RIS Analytics &amp; Reports
+</a>
+@endif
+
+@else
 <div class="sb-nav-label" style="margin-top:.5rem;">MAIN</div>
 <a href="{{ route('dashboard') }}" class="nav-link {{ request()->routeIs('*.dashboard') && !request()->routeIs('admin.dashboard') ? 'active' : '' }}">
     <i class="bi bi-speedometer2"></i> Dashboard
 </a>
 
-@if(in_array($role, ['med-tech', 'radiology']))
-<div class="sb-nav-label" style="margin-top:.5rem;">DIAGNOSTIC SERVICES</div>
-
 @if($role === 'med-tech')
+<div class="sb-nav-label" style="margin-top:.5rem;">DIAGNOSTIC SERVICES</div>
 {{-- ── Laboratory (LIS) — Diagnostic Services ── --}}
 <a href="{{ route('lab.requests.index') }}" class="nav-link {{ request()->routeIs('lab.requests.*') ? 'active' : '' }}">
     <i class="bi bi-list-task"></i> Lab Requests
@@ -552,34 +488,6 @@
     <i class="bi bi-box-seam"></i> Lab Resource Monitoring
 </a>
 @endif
-
-@if($role === 'radiology')
-{{-- ── Radiology (RIS) — Single Consolidated Radiology Workspace (LIS-Consistent Flat Navigation) ── --}}
-<a href="{{ route('radiology.requests.index') }}" class="nav-link {{ request()->routeIs('radiology.requests.*') && request('view') !== 'tracking' ? 'active' : '' }}">
-    <i class="bi bi-list-task"></i> Radiology Requests
-</a>
-<a href="{{ route('radiology.requests.index', ['view' => 'tracking']) }}" class="nav-link {{ request()->routeIs('radiology.requests.index') && request('view') === 'tracking' ? 'active' : '' }}">
-    <i class="bi bi-activity"></i> Examination Tracking
-</a>
-<a href="{{ route('radiology.images.index') }}" class="nav-link {{ request()->routeIs('radiology.images.*') ? 'active' : '' }}">
-    <i class="bi bi-images"></i> Imaging Files
-</a>
-<a href="{{ route('radiology.reports.index') }}" class="nav-link {{ request()->routeIs('radiology.reports.*') ? 'active' : '' }}">
-    <i class="bi bi-file-earmark-medical"></i> Radiology Reports
-</a>
-<a href="{{ route('reports.radiology.activity') }}" class="nav-link {{ request()->routeIs('reports.radiology.*') ? 'active' : '' }}">
-    <i class="bi bi-file-earmark-bar-graph"></i> RIS Analytics &amp; Reports
-</a>
-
-<div class="sb-nav-label" style="margin-top:.5rem;">RADIOLOGY MANAGEMENT</div>
-<a href="{{ route('radiology.catalog.index') }}" class="nav-link {{ request()->routeIs('radiology.catalog.*') ? 'active' : '' }}">
-    <i class="bi bi-book-half"></i> Radiology Service Catalog
-</a>
-<a href="{{ route('radiology.resources.index') }}" class="nav-link {{ request()->routeIs('radiology.resources.*') ? 'active' : '' }}">
-    <i class="bi bi-box-seam"></i> Radiology Resource Monitoring
-</a>
-@endif
-
 @endif
 
 @endif

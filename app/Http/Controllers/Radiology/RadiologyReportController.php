@@ -18,26 +18,111 @@ use Illuminate\View\View;
  */
 class RadiologyReportController extends Controller
 {
+    /**
+     * Structured Radiology Results index (single source of truth backed by RadiologyReport + RadiologyRequest).
+     * Connected directly to examination records processed through the Examination Worklist.
+     */
+    public function resultsIndex(Request $request): View
+    {
+        $this->authorize('viewAny', RadiologyReport::class);
+
+        /** @var \App\Models\User|null $user */
+        $user = Auth::user();
+        $isScopedDoctor = $user && $user->hasRole('doctor') && ! $user->hasAnyRole(['admin', 'super_admin', 'radiology']);
+
+        $baseQuery = RadiologyReport::with([
+            'radiologyRequest.patient',
+            'radiologyRequest.doctor',
+            'radiologyRequest.images',
+            'radiologist',
+            'approvedBy',
+            'releasedBy',
+        ]);
+
+        if ($isScopedDoctor) {
+            // Requesting doctors may only access officially Released results for their own requests
+            $baseQuery->where('status', 'Released')
+                      ->whereHas('radiologyRequest', fn ($q) => $q->where('doctor_id', $user->id));
+        }
+
+        $summary = [
+            'total'    => (clone $baseQuery)->count(),
+            'draft'    => (clone $baseQuery)->where('status', 'Draft')->count(),
+            'approved' => (clone $baseQuery)->where('status', 'Approved')->count(),
+            'released' => (clone $baseQuery)->where('status', 'Released')->count(),
+        ];
+
+        $query = clone $baseQuery;
+
+        if ($search = trim((string) $request->input('search', ''))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('findings', 'like', "%{$search}%")
+                  ->orWhere('impression', 'like', "%{$search}%")
+                  ->orWhereHas('radiologyRequest', function ($rq) use ($search) {
+                      $rq->where('request_no', 'like', "%{$search}%")
+                         ->orWhere('modality', 'like', "%{$search}%")
+                         ->orWhere('body_part', 'like', "%{$search}%")
+                         ->orWhereHas('patient', fn ($p) => $p->where('first_name', 'like', "%{$search}%")
+                             ->orWhere('last_name', 'like', "%{$search}%")
+                             ->orWhere('patient_no', 'like', "%{$search}%"));
+                  });
+            });
+        }
+
+        if ($modality = $request->input('modality')) {
+            $query->whereHas('radiologyRequest', fn ($rq) => $rq->where('modality', $modality));
+        }
+
+        if (! $isScopedDoctor && ($status = $request->input('status'))) {
+            $query->where('status', $status);
+        }
+
+        $results    = $query->latest()->paginate(15)->withQueryString();
+        $modalities = ['X-Ray', 'CT Scan', 'MRI', 'Ultrasound', 'Mammography', 'Fluoroscopy'];
+        $statuses   = $isScopedDoctor ? ['Released'] : ['Draft', 'Approved', 'Released'];
+
+        return view('radiology.results.index', compact('results', 'modalities', 'statuses', 'summary', 'isScopedDoctor'));
+    }
+
     public function index(Request $request): View
     {
         $this->authorize('viewAny', RadiologyReport::class);
 
         /** @var \App\Models\User|null $user */
         $user = Auth::user();
+        $isScopedDoctor = $user && $user->hasRole('doctor') && ! $user->hasAnyRole(['admin', 'super_admin', 'radiology']);
 
-        $query = RadiologyReport::with('radiologyRequest.patient', 'radiologyRequest.doctor', 'radiologist');
+        $query = RadiologyReport::with('radiologyRequest.patient', 'radiologyRequest.doctor', 'radiologist', 'approvedBy', 'releasedBy');
 
-        if ($user && $user->hasRole('doctor') && ! $user->hasAnyRole(['admin', 'super_admin', 'radiology'])) {
+        if ($isScopedDoctor) {
             // Only officially Released reports are visible to the requesting Doctor
             $query->where('status', 'Released')
                   ->whereHas('radiologyRequest', fn($q) => $q->where('doctor_id', $user->id));
         } elseif ($status = $request->input('status')) {
-            $query->where('status', $status);
+            if ($status === 'Finalized') {
+                $query->whereIn('status', ['Approved', 'Released']);
+            } else {
+                $query->where('status', $status);
+            }
+        }
+
+        if ($search = trim((string) $request->input('search', ''))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('impression', 'like', "%{$search}%")
+                  ->orWhereHas('radiologyRequest', function ($rq) use ($search) {
+                      $rq->where('request_no', 'like', "%{$search}%")
+                         ->orWhere('modality', 'like', "%{$search}%")
+                         ->orWhere('body_part', 'like', "%{$search}%")
+                         ->orWhereHas('patient', fn ($p) => $p->where('first_name', 'like', "%{$search}%")
+                             ->orWhere('last_name', 'like', "%{$search}%")
+                             ->orWhere('patient_no', 'like', "%{$search}%"));
+                  });
+            });
         }
 
         $reports = $query->latest()->paginate(15)->withQueryString();
 
-        return view('radiology.reports.index', compact('reports'));
+        return view('radiology.reports.index', compact('reports', 'isScopedDoctor'));
     }
 
     public function create(Request $request): View

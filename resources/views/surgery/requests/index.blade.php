@@ -288,32 +288,22 @@
                                             'text_class' => 'text-danger'
                                         ];
                                     }
-                                    $actionCount = count($rowActions);
-                                    $directLimit = ($actionCount <= 3) ? $actionCount : 2;
                                 @endphp
-                                <div class="table-actions justify-content-end">
-                                    @foreach(array_slice($rowActions, 0, $directLimit) as $act)
-                                        <a href="{{ $act['url'] }}" class="table-action-btn {{ $act['btn_class'] }}" title="{{ $act['title'] }}" aria-label="{{ $act['title'] }}">
-                                            <i class="bi {{ $act['icon'] }}"></i>
-                                        </a>
+                                <x-kebab-menu label="Actions for {{ $sr->request_no }}">
+                                    @foreach($rowActions as $act)
+                                        <li>
+                                            <a class="dropdown-item {{ $act['text_class'] ?? '' }}" href="{{ $act['url'] }}">
+                                                <i class="bi {{ $act['icon'] }}"></i>{{ $act['title'] }}
+                                            </a>
+                                        </li>
                                     @endforeach
-                                    @if($actionCount > 3)
-                                        <div class="dropdown d-inline">
-                                            <button class="table-action-btn dropdown-toggle no-arrow" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="More Actions" aria-label="More Actions">
-                                                <i class="bi bi-three-dots"></i>
-                                            </button>
-                                            <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                                                @foreach(array_slice($rowActions, $directLimit) as $act)
-                                                    <li>
-                                                        <a class="dropdown-item small" href="{{ $act['url'] }}">
-                                                            <i class="bi {{ $act['icon'] }} me-2 {{ $act['text_class'] ?? '' }}"></i>{{ $act['title'] }}
-                                                        </a>
-                                                    </li>
-                                                @endforeach
-                                            </ul>
-                                        </div>
-                                    @endif
-                                </div>
+                                    @include('partials._secure_export_menu_items', [
+                                        'resourceType' => 'surgery_request',
+                                        'resourceId'   => $sr->id,
+                                        'label'        => 'Surgery Request — ' . $sr->request_no,
+                                        'divider'      => true,
+                                    ])
+                                </x-kebab-menu>
                             </td>
                         </tr>
                     @empty

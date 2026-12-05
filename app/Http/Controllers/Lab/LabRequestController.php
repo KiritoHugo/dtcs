@@ -11,8 +11,10 @@ use App\Models\LabSpecimen;
 use App\Models\LabTest;
 use App\Models\Patient;
 use App\Models\User;
+use App\Services\Billing\DiagnosticBillingBoundaryService;
 use App\Services\Lab\SpecimenWorkflowService;
 use App\Services\NotificationService;
+use App\Services\Pricing\DiagnosticPricingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -26,7 +28,9 @@ use Illuminate\View\View;
 class LabRequestController extends Controller
 {
     public function __construct(
-        protected SpecimenWorkflowService $specimenService
+        protected SpecimenWorkflowService $specimenService,
+        protected DiagnosticPricingService $pricingService,
+        protected DiagnosticBillingBoundaryService $billingBoundary
     ) {}
 
     public function index(Request $request): View
@@ -73,7 +77,7 @@ class LabRequestController extends Controller
 
         $labRequests      = $query->latest()->paginate(15)->withQueryString();
         $statuses         = ['Pending', 'Accepted', 'In Progress', 'Partially Completed', 'Completed', 'Cancelled'];
-        $priorities       = ['Routine', 'Urgent', 'STAT'];
+        $priorities       = ['Routine', 'Urgent', 'STAT', 'Emergency'];
         $specimenStatuses = LabSpecimen::STATUSES;
 
         return view('lab.requests.index', compact('labRequests', 'statuses', 'priorities', 'specimenStatuses'));
@@ -133,6 +137,9 @@ class LabRequestController extends Controller
                 'has_valid_required_container' => $hasContainer,
                 'has_complete_specimen_config' => $hasType && $hasContainer,
                 'missing_specimen_fields'      => $missingFields,
+                'price'                        => round((float) ($t->price ?? 0), 2),
+                'stat_surcharge'               => round((float) ($t->stat_surcharge ?? 0), 2),
+                'emergency_surcharge'          => round((float) ($t->emergency_surcharge ?? 0), 2),
             ];
         };
 
@@ -221,14 +228,8 @@ class LabRequestController extends Controller
                 'requested_at'   => now(),
             ]);
 
-            foreach ($expandedTests as $test) {
-                LabRequestItem::create([
-                    'lab_request_id' => $labRequest->id,
-                    'lab_test_id'    => $test->id,
-                    'status'         => 'Awaiting Specimen',
-                    'price_snapshot' => $test->price,
-                ]);
-            }
+            $this->pricingService->snapshotLabRequestItems($labRequest, $expandedTests);
+            $this->billingBoundary->registerLabRequestCharge($labRequest, Auth::id());
 
             // Initialize unique Specimen IDs grouped by Test Catalog compatibility
             $this->specimenService->initializeSpecimensForRequest($labRequest, $user);
@@ -410,14 +411,8 @@ class LabRequestController extends Controller
 
             $labRequest->specimens()->where('status', LabSpecimen::STATUS_AWAITING)->delete();
             $labRequest->items()->delete();
-            foreach ($expandedTests as $test) {
-                LabRequestItem::create([
-                    'lab_request_id' => $labRequest->id,
-                    'lab_test_id'    => $test->id,
-                    'status'         => 'Awaiting Specimen',
-                    'price_snapshot' => $test->price,
-                ]);
-            }
+            $this->pricingService->snapshotLabRequestItems($labRequest, $expandedTests);
+            $this->billingBoundary->registerLabRequestCharge($labRequest, Auth::id());
 
             $this->specimenService->initializeSpecimensForRequest($labRequest->fresh('items.labTest'), $user);
         });

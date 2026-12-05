@@ -9,22 +9,35 @@
 <div class="card">
     <div class="card-header d-flex flex-wrap gap-2 align-items-center justify-content-between">
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <h6 class="mb-0 fw-semibold text-secondary"><i class="bi bi-file-earmark-medical me-2"></i>Diagnostic Reports Archive</h6>
-            <form method="GET" action="{{ route('radiology.reports.index') }}" class="d-flex gap-2 align-items-center">
-                <select name="status" class="form-select form-select-sm" style="width: 145px;" onchange="this.form.submit()">
+            <div>
+                <h6 class="mb-0 fw-semibold text-secondary"><i class="bi bi-file-earmark-medical me-2"></i>Formal Diagnostic Reports</h6>
+                <small class="text-muted">Review finalized clinical interpretation documents, print official reports, and release to requesting physicians.</small>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <a href="{{ route('radiology.results.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-journal-medical me-1"></i>Radiology Results</a>
+            @can('create', \App\Models\RadiologyReport::class)
+                <a href="{{ route('radiology.reports.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-circle me-1"></i>New Draft Report</a>
+            @endcan
+        </div>
+    </div>
+    <div class="card-header bg-light border-top-0 py-2">
+        <form method="GET" action="{{ route('radiology.reports.index') }}" class="d-flex flex-wrap gap-2 align-items-center">
+            <input type="text" name="search" value="{{ request('search') }}" class="form-control form-control-sm" placeholder="Search patient, request no, impression…" style="max-width: 240px;">
+            @if(!($isScopedDoctor ?? false))
+                <select name="status" class="form-select form-select-sm" style="width: 175px;" onchange="this.form.submit()">
                     <option value="">All Statuses</option>
+                    <option value="Finalized" {{ request('status') === 'Finalized' ? 'selected' : '' }}>Finalized (Approved &amp; Released)</option>
                     @foreach(['Draft', 'Approved', 'Released'] as $st)
                         <option value="{{ $st }}" {{ request('status') === $st ? 'selected' : '' }}>{{ $st }}</option>
                     @endforeach
                 </select>
-                @if(request()->filled('status'))
-                    <a href="{{ route('radiology.reports.index') }}" class="btn btn-sm btn-outline-secondary">Clear</a>
-                @endif
-            </form>
-        </div>
-        @can('create', \App\Models\RadiologyReport::class)
-            <a href="{{ route('radiology.reports.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-circle me-1"></i>New Draft Report</a>
-        @endcan
+            @endif
+            <button type="submit" class="btn btn-sm btn-outline-primary">Filter</button>
+            @if(request()->hasAny(['status', 'search']))
+                <a href="{{ route('radiology.reports.index') }}" class="btn btn-sm btn-outline-secondary">Clear</a>
+            @endif
+        </form>
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
@@ -72,18 +85,50 @@
                             <td><span class="badge bg-{{ $rpt->statusBadge }}">{{ $rpt->status }}</span></td>
                             <td><small class="text-muted">{{ $rpt->created_at->format('M d, Y H:i') }}</small></td>
                             <td class="text-end">
-                                <div class="table-actions justify-content-end">
-                                    <a href="{{ route('radiology.reports.show', $rpt) }}" class="table-action-btn action-view" title="View Diagnostic Report" aria-label="View Diagnostic Report"><i class="bi bi-eye"></i></a>
+                                <x-kebab-menu label="Actions for Radiology Report #{{ $rpt->id }}">
+                                    <li>
+                                        <a href="{{ route('radiology.reports.show', $rpt) }}" class="dropdown-item">
+                                            <i class="bi bi-eye text-primary"></i> View Diagnostic Report
+                                        </a>
+                                    </li>
+                                    @if($rpt->status === 'Approved')
+                                        @can('release', $rpt)
+                                            <li>
+                                                <form method="POST" action="{{ route('radiology.reports.release', $rpt) }}" onsubmit="return confirm('Release this finalized report to the requesting physician?');">
+                                                    @csrf @method('PATCH')
+                                                    <button type="submit" class="dropdown-item text-success">
+                                                        <i class="bi bi-send-check"></i> Release Report to Doctor
+                                                    </button>
+                                                </form>
+                                            </li>
+                                        @endcan
+                                    @endif
                                     @can('update', $rpt)
-                                        <a href="{{ route('radiology.reports.edit', $rpt) }}" class="table-action-btn action-edit" title="Edit Diagnostic Report" aria-label="Edit Diagnostic Report"><i class="bi bi-pencil"></i></a>
+                                        <li>
+                                            <a href="{{ route('radiology.reports.edit', $rpt) }}" class="dropdown-item">
+                                                <i class="bi bi-pencil text-secondary"></i> Edit Diagnostic Report
+                                            </a>
+                                        </li>
                                     @endcan
+                                    @include('partials._secure_export_menu_items', [
+                                        'resourceType' => 'radiology_report',
+                                        'resourceId'   => $rpt->id,
+                                        'label'        => 'Radiology Report — ' . ($rpt->radiologyRequest?->request_no ?? ('Report #' . $rpt->id)),
+                                        'printLabel'   => 'Print Diagnostic Report',
+                                        'divider'      => true,
+                                    ])
                                     @can('delete', $rpt)
-                                        <form method="POST" action="{{ route('radiology.reports.destroy', $rpt) }}" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this draft report?');">
-                                            @csrf @method('DELETE')
-                                            <button type="submit" class="table-action-btn action-danger" title="Delete Draft Report" aria-label="Delete Draft Report"><i class="bi bi-trash"></i></button>
-                                        </form>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li>
+                                            <form method="POST" action="{{ route('radiology.reports.destroy', $rpt) }}" onsubmit="return confirm('Are you sure you want to delete this draft report?');">
+                                                @csrf @method('DELETE')
+                                                <button type="submit" class="dropdown-item text-danger">
+                                                    <i class="bi bi-trash"></i> Delete Draft Report
+                                                </button>
+                                            </form>
+                                        </li>
                                     @endcan
-                                </div>
+                                </x-kebab-menu>
                             </td>
                         </tr>
                     @empty

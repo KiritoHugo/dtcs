@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'System Audit Logs')
+@section('title', 'Operational Audit Logs')
 
 @section('content')
 <style>
@@ -69,9 +69,9 @@
     <div class="d-flex align-items-center justify-content-between mb-3">
         <div>
             <h4 class="fw-bold mb-0">
-                <i class="bi bi-journal-text me-2 text-success"></i>System Audit Logs
+                <i class="bi bi-journal-text me-2 text-success"></i>Operational Audit Logs
             </h4>
-            <p class="text-muted small mb-0">Complete, append-only activity trail across all system modules.</p>
+            <p class="text-muted small mb-0">Append-only clinical and hospital operations audit trail (excluding Super Admin platform security vault logs).</p>
         </div>
         <a href="{{ route('admin.dashboard') }}" class="btn btn-sm btn-outline-secondary">
             <i class="bi bi-arrow-left me-1"></i> Dashboard

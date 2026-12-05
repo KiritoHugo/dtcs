@@ -65,14 +65,18 @@
                                 </td>
                                 <td class="pe-3 text-end">
                                     @if($req->status === 'pending')
-                                        <button type="button" class="btn btn-sm btn-outline-success py-0 px-2 me-1"
-                                                data-bs-toggle="modal" data-bs-target="#approveModal-{{ $req->id }}">
-                                            Authorize
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2"
-                                                data-bs-toggle="modal" data-bs-target="#rejectModal-{{ $req->id }}">
-                                            Reject
-                                        </button>
+                                        <x-kebab-menu label="Provisioning Actions">
+                                            <li>
+                                                <button type="button" class="dropdown-item text-success" data-bs-toggle="modal" data-bs-target="#approveModal-{{ $req->id }}">
+                                                    <i class="bi bi-check-circle"></i> Authorize
+                                                </button>
+                                            </li>
+                                            <li>
+                                                <button type="button" class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#rejectModal-{{ $req->id }}">
+                                                    <i class="bi bi-x-circle"></i> Reject
+                                                </button>
+                                            </li>
+                                        </x-kebab-menu>
                                     @else
                                         <span class="text-muted small">Decided by {{ $req->decidedBy?->name ?? 'System' }}</span>
                                     @endif

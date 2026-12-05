@@ -150,7 +150,13 @@
                                 <span class="badge {{ $res->stock_status_badge_class }}">{{ $res->stock_status }}</span>
                             </td>
                             <td class="text-end">
-                                <a href="{{ route('lab.resources.show', $res) }}" class="btn btn-sm btn-outline-primary py-0 px-2">View</a>
+                                <x-kebab-menu label="Actions for {{ $res->name }}">
+                                    <li>
+                                        <a href="{{ route('lab.resources.show', $res) }}" class="dropdown-item">
+                                            <i class="bi bi-eye text-primary"></i> View Resource Details
+                                        </a>
+                                    </li>
+                                </x-kebab-menu>
                             </td>
                         </tr>
                     @empty

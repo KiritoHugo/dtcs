@@ -415,53 +415,32 @@
                                             'confirm' => 'Remove schedule and revert request to pending?'
                                         ];
                                     }
-                                    $actionCount = count($rowActions);
-                                    $directLimit = ($actionCount <= 3) ? $actionCount : 2;
                                 @endphp
-                                <div class="table-actions justify-content-end">
-                                    @foreach(array_slice($rowActions, 0, $directLimit) as $act)
-                                        @if($act['type'] === 'link')
-                                            <a href="{{ $act['url'] }}" class="table-action-btn {{ $act['btn_class'] }}" title="{{ $act['title'] }}" aria-label="{{ $act['title'] }}">
-                                                <i class="bi {{ $act['icon'] }}"></i>
-                                            </a>
-                                        @elseif($act['type'] === 'form')
-                                            <form action="{{ $act['url'] }}" method="POST" class="d-inline">
-                                                @csrf
-                                                @method($act['method'] ?? 'POST')
-                                                <button type="submit" class="table-action-btn {{ $act['btn_class'] }}" title="{{ $act['title'] }}" aria-label="{{ $act['title'] }}" @if(!empty($act['confirm'])) data-confirm="{{ $act['confirm'] }}" @endif>
-                                                    <i class="bi {{ $act['icon'] }}"></i>
-                                                </button>
-                                            </form>
-                                        @endif
+                                <x-kebab-menu label="Actions for {{ $sched->schedule_no ?? ('Schedule #' . $sched->id) }}">
+                                    @foreach($rowActions as $act)
+                                        <li>
+                                            @if($act['type'] === 'link')
+                                                <a class="dropdown-item {{ $act['text_class'] ?? '' }}" href="{{ $act['url'] }}">
+                                                    <i class="bi {{ $act['icon'] }}"></i> {{ $act['title'] }}
+                                                </a>
+                                            @elseif($act['type'] === 'form')
+                                                <form action="{{ $act['url'] }}" method="POST">
+                                                    @csrf
+                                                    @method($act['method'] ?? 'POST')
+                                                    <button type="submit" class="dropdown-item {{ $act['text_class'] ?? '' }}" @if(!empty($act['confirm'])) data-confirm="{{ $act['confirm'] }}" @endif>
+                                                        <i class="bi {{ $act['icon'] }}"></i> {{ $act['title'] }}
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </li>
                                     @endforeach
-
-                                    @if($actionCount > 3)
-                                        <div class="dropdown d-inline">
-                                            <button class="table-action-btn dropdown-toggle no-arrow" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="More Actions" aria-label="More Actions">
-                                                <i class="bi bi-three-dots"></i>
-                                            </button>
-                                            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 small">
-                                                @foreach(array_slice($rowActions, $directLimit) as $act)
-                                                    <li>
-                                                        @if($act['type'] === 'link')
-                                                            <a class="dropdown-item d-flex align-items-center gap-2" href="{{ $act['url'] }}">
-                                                                <i class="bi {{ $act['icon'] }} {{ $act['text_class'] ?? '' }}"></i> {{ $act['title'] }}
-                                                            </a>
-                                                        @elseif($act['type'] === 'form')
-                                                            <form action="{{ $act['url'] }}" method="POST">
-                                                                @csrf
-                                                                @method($act['method'] ?? 'POST')
-                                                                <button type="submit" class="dropdown-item d-flex align-items-center gap-2 {{ $act['text_class'] ?? '' }}" @if(!empty($act['confirm'])) data-confirm="{{ $act['confirm'] }}" @endif>
-                                                                    <i class="bi {{ $act['icon'] }}"></i> {{ $act['title'] }}
-                                                                </button>
-                                                            </form>
-                                                        @endif
-                                                    </li>
-                                                @endforeach
-                                            </ul>
-                                        </div>
-                                    @endif
-                                </div>
+                                    @include('partials._secure_export_menu_items', [
+                                        'resourceType' => 'surgery_schedule',
+                                        'resourceId'   => $sched->id,
+                                        'label'        => 'Surgery Schedule — ' . ($sched->surgeryRequest?->request_no ?? ('Schedule #' . $sched->id)),
+                                        'divider'      => true,
+                                    ])
+                                </x-kebab-menu>
                             </td>
                         </tr>
                     @empty

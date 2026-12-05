@@ -38,7 +38,8 @@ class OtpService
         // Generate a cryptographically secure 6-digit OTP (leading zeros allowed)
         $plainOtp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
 
-        $expiresMinutes = config('otp.expires_minutes', 3);
+        $settings       = app(\App\Services\Settings\SettingsService::class);
+        $expiresMinutes = (int) ($settings->get('security.otp_expires_minutes') ?: config('otp.expires_minutes', 3));
 
         OtpVerification::create([
             'user_id'      => $user->id,
@@ -124,7 +125,7 @@ class OtpService
      */
     public function canResend(User $user, string $purpose = 'login'): bool
     {
-        $cooldownSeconds = config('otp.resend_cooldown_sec', 60);
+        $cooldownSeconds = (int) app(\App\Services\Settings\SettingsService::class)->get('security.otp_resend_cooldown_sec', config('otp.resend_cooldown_sec', 60));
 
         $latest = OtpVerification::where('user_id', $user->id)
             ->where('purpose', $purpose)
@@ -144,7 +145,7 @@ class OtpService
      */
     public function resendCooldownRemaining(User $user, string $purpose = 'login'): int
     {
-        $cooldownSeconds = config('otp.resend_cooldown_sec', 60);
+        $cooldownSeconds = (int) app(\App\Services\Settings\SettingsService::class)->get('security.otp_resend_cooldown_sec', config('otp.resend_cooldown_sec', 60));
 
         $latest = OtpVerification::where('user_id', $user->id)
             ->where('purpose', $purpose)
@@ -163,7 +164,7 @@ class OtpService
 
     /**
      * Check whether the user has exceeded the OTP send rate limit.
-     * Limit: max 5 OTPs in any 15-minute window.
+     * Limit: max 5 OTPs in any 15-minute window (configurable in Security Settings).
      *
      * @param  User   $user
      * @param  string $purpose
@@ -171,8 +172,9 @@ class OtpService
      */
     public function isRateLimited(User $user, string $purpose = 'login'): bool
     {
-        $max     = config('otp.rate_limit_max', 5);
-        $minutes = config('otp.rate_limit_minutes', 15);
+        $settings = app(\App\Services\Settings\SettingsService::class);
+        $max      = (int) $settings->get('security.otp_rate_limit_max', config('otp.rate_limit_max', 5));
+        $minutes  = (int) $settings->get('security.otp_rate_limit_minutes', config('otp.rate_limit_minutes', 15));
 
         $count = OtpVerification::where('user_id', $user->id)
             ->where('purpose', $purpose)

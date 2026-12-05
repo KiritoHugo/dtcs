@@ -216,13 +216,11 @@ class PmsRoleNavigationAndAccessControlTest extends TestCase
     {
         $this->actingAs($this->admin);
         $sidebar = view('partials._sidebar')->render();
+        $this->assertStringContainsString('OVERSIGHT &amp; REPORTS', $sidebar);
+        $this->assertStringContainsString('Subsystem Overview', $sidebar);
         $this->assertStringContainsString(route('pharmacy.dashboard'), $sidebar);
-        $this->assertStringContainsString(route('pharmacy.prescriptions.index'), $sidebar);
-        $this->assertStringContainsString('Prescription Monitoring', $sidebar);
-        $this->assertStringContainsString(route('pharmacy.medicines.index'), $sidebar);
-        $this->assertStringContainsString('Inventory Monitoring', $sidebar);
-        $this->assertStringContainsString(route('reports.pharmacy.activity'), $sidebar);
-        $this->assertStringContainsString('Pharmacy Reports', $sidebar);
+        $this->assertStringContainsString('Pharmacy (PMS)', $sidebar);
+        $this->assertStringContainsString(route('reports.index'), $sidebar);
 
         // Admin Pharmacy Overview renders read-only monitoring dashboard with real DB stats
         $this->actingAs($this->admin)
@@ -249,7 +247,7 @@ class PmsRoleNavigationAndAccessControlTest extends TestCase
 
         $this->actingAs($this->admin)->get(route('reports.pharmacy.activity'))->assertOk();
 
-        // Admin CANNOT create/modify prescriptions, dispense, process POS, or perform unauthorized stock adjustments
+        // Admin CANNOT create/modify prescriptions, dispense, process POS, or perform unauthorized PMS writes
         $this->actingAs($this->admin)->get(route('pharmacy.prescriptions.create'))->assertForbidden();
         $this->actingAs($this->admin)->post(route('pharmacy.prescriptions.store'), [])->assertForbidden();
         $this->actingAs($this->admin)->get(route('pharmacy.prescriptions.edit', $this->rxPendingA))->assertForbidden();
@@ -263,6 +261,10 @@ class PmsRoleNavigationAndAccessControlTest extends TestCase
             'quantity_delta'  => 10,
             'adjustment_type' => 'Restock',
         ])->assertForbidden();
+        $this->actingAs($this->admin)->post(route('pharmacy.products.store'), [])->assertForbidden();
+        $this->actingAs($this->admin)->post(route('pharmacy.pricing.adjust'), [])->assertForbidden();
+        $this->actingAs($this->admin)->post(route('pharmacy.inventory.adjustments.store'), [])->assertForbidden();
+        $this->actingAs($this->admin)->post(route('pharmacy.orders.store'), [])->assertForbidden();
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -273,14 +275,10 @@ class PmsRoleNavigationAndAccessControlTest extends TestCase
     {
         $this->actingAs($this->superAdmin);
         $sidebar = view('partials._sidebar')->render();
-        $this->assertStringContainsString(route('pharmacy.dashboard'), $sidebar);
-        $this->assertStringContainsString(route('pharmacy.prescriptions.index'), $sidebar);
-        $this->assertStringContainsString('Prescription Monitoring', $sidebar);
-        $this->assertStringContainsString(route('pharmacy.medicines.index'), $sidebar);
-        $this->assertStringContainsString('Inventory Monitoring', $sidebar);
-        $this->assertStringContainsString(route('reports.pharmacy.activity'), $sidebar);
-        $this->assertStringContainsString(route('super-admin.audit-vault.index', ['module' => 'Pharmacy']), $sidebar);
-        $this->assertStringContainsString('Audit History', $sidebar);
+        $this->assertStringContainsString('SYSTEM MONITORING', $sidebar);
+        $this->assertStringContainsString(route('super-admin.monitoring.subsystems'), $sidebar);
+        $this->assertStringContainsString(route('super-admin.audit-vault.index'), $sidebar);
+        $this->assertStringContainsString('Audit Logs', $sidebar);
 
         // Super Admin monitoring pages resolve cleanly in read-only mode
         $this->actingAs($this->superAdmin)

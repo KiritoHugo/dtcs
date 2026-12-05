@@ -119,6 +119,7 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
          ->name('super-admin.')
          ->group(function () {
              Route::get('/dashboard', [\App\Http\Controllers\SuperAdmin\DashboardController::class, 'index'])->name('dashboard');
+             Route::get('/dashboard/analytics', [\App\Http\Controllers\SuperAdmin\DashboardController::class, 'analyticsData'])->name('dashboard.analytics');
 
              // Master Catalog
              Route::get('/catalog', [\App\Http\Controllers\SuperAdmin\CatalogController::class, 'index'])->name('catalog.index');
@@ -144,10 +145,14 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
              Route::get('/audit-vault/export', [\App\Http\Controllers\SuperAdmin\AuditVaultController::class, 'export'])->name('audit-vault.export');
              Route::get('/audit-vault/{auditLog}', [\App\Http\Controllers\SuperAdmin\AuditVaultController::class, 'show'])->name('audit-vault.show');
 
-             // Full User Account Management (All Roles)
+             // Full User Account Governance (View, Monitor, Status, Role & Security Controls — User Creation Disabled for Super Admin)
              Route::get('/users', [\App\Http\Controllers\SuperAdmin\UserManagementController::class, 'index'])->name('users.index');
-             Route::get('/users/create', [\App\Http\Controllers\SuperAdmin\UserManagementController::class, 'create'])->name('users.create');
-             Route::post('/users', [\App\Http\Controllers\SuperAdmin\UserManagementController::class, 'store'])->name('users.store');
+             Route::match(['get', 'post'], '/users/create', function () {
+                 abort(403, 'User account creation is restricted to Hospital Administration onboarding workflows.');
+             });
+             Route::post('/users', function () {
+                 abort(403, 'User account creation is restricted to Hospital Administration onboarding workflows.');
+             });
              Route::get('/users/{user}', [\App\Http\Controllers\SuperAdmin\UserManagementController::class, 'show'])->name('users.show');
              Route::get('/users/{user}/edit', [\App\Http\Controllers\SuperAdmin\UserManagementController::class, 'edit'])->name('users.edit');
              Route::put('/users/{user}', [\App\Http\Controllers\SuperAdmin\UserManagementController::class, 'update'])->name('users.update');
@@ -158,6 +163,8 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
              Route::post('/users/{user}/unlock', [\App\Http\Controllers\SuperAdmin\UserManagementController::class, 'unlock'])->name('users.unlock');
              Route::post('/users/{user}/reset-password', [\App\Http\Controllers\SuperAdmin\UserManagementController::class, 'resetPassword'])->name('users.reset-password');
              Route::post('/users/{user}/terminate-session', [\App\Http\Controllers\SuperAdmin\UserManagementController::class, 'terminateSession'])->name('users.terminate-session');
+             Route::post('/users/{user}/print-password', [\App\Http\Controllers\SuperAdmin\UserManagementController::class, 'updatePrintPassword'])->name('users.print-password.update');
+             Route::post('/users/{user}/print-password/reset', [\App\Http\Controllers\SuperAdmin\UserManagementController::class, 'resetPrintPassword'])->name('users.print-password.reset');
 
              // Privileged Admin Accounts
              Route::get('/admins', [\App\Http\Controllers\SuperAdmin\AdminAccountController::class, 'index'])->name('admins.index');
@@ -173,16 +180,63 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
              Route::post('/doctor-provisioning/{accessRequest}/approve', [\App\Http\Controllers\SuperAdmin\DoctorProvisioningController::class, 'approve'])->name('doctor-provisioning.approve');
              Route::post('/doctor-provisioning/{accessRequest}/reject', [\App\Http\Controllers\SuperAdmin\DoctorProvisioningController::class, 'reject'])->name('doctor-provisioning.reject');
 
-             // System & Security Settings
+             // System Monitoring (Technical Health, Performance, Read-Only Database, Integrations)
+             Route::prefix('monitoring')->name('monitoring.')->group(function () {
+                 Route::get('/subsystems', [\App\Http\Controllers\SuperAdmin\SystemMonitoringController::class, 'subsystems'])
+                     ->middleware('permission:monitoring.subsystems.view')
+                     ->name('subsystems');
+                 Route::post('/subsystems/refresh', [\App\Http\Controllers\SuperAdmin\SystemMonitoringController::class, 'refreshSubsystems'])
+                     ->middleware('permission:monitoring.subsystems.view')
+                     ->name('subsystems.refresh');
+                 Route::get('/performance', [\App\Http\Controllers\SuperAdmin\SystemMonitoringController::class, 'performance'])
+                     ->middleware('permission:monitoring.performance.view')
+                     ->name('performance');
+                 Route::get('/database', [\App\Http\Controllers\SuperAdmin\SystemMonitoringController::class, 'database'])
+                     ->middleware('permission:monitoring.database.view')
+                     ->name('database');
+                 Route::get('/integrations', [\App\Http\Controllers\SuperAdmin\SystemMonitoringController::class, 'integrations'])
+                     ->middleware('permission:monitoring.integrations.view')
+                     ->name('integrations');
+                 Route::post('/integrations/pms-supply/probe', [\App\Http\Controllers\SuperAdmin\SystemMonitoringController::class, 'probePmsSupplyApi'])
+                     ->middleware('permission:monitoring.integrations.view')
+                     ->name('integrations.pms-probe');
+             });
+
+             // System Analytics (Platform Performance & Usage)
+             Route::get('/analytics', [\App\Http\Controllers\SuperAdmin\SystemAnalyticsController::class, 'index'])
+                 ->middleware('permission:analytics.system.view')
+                 ->name('analytics.index');
+
+             // Security Settings (Authentication, Password Policy, Lockout, Rate Limits)
              Route::get('/settings', [\App\Http\Controllers\SuperAdmin\SystemSettingsController::class, 'index'])->name('settings.index');
              Route::post('/settings', [\App\Http\Controllers\SuperAdmin\SystemSettingsController::class, 'update'])->name('settings.update');
+
+             // Centralized System Settings (Branding, Session Lock, OTP Policy, Preferences, Maintenance)
+             Route::get('/system-settings', [\App\Http\Controllers\SuperAdmin\GeneralSystemSettingsController::class, 'index'])
+                 ->middleware('permission:settings.system.manage')
+                 ->name('system-settings.index');
+             Route::post('/system-settings', [\App\Http\Controllers\SuperAdmin\GeneralSystemSettingsController::class, 'update'])
+                 ->middleware('permission:settings.system.manage')
+                 ->name('system-settings.update');
+             Route::post('/system-settings/reset', [\App\Http\Controllers\SuperAdmin\GeneralSystemSettingsController::class, 'resetDefaults'])
+                 ->middleware('permission:settings.system.manage')
+                 ->name('system-settings.reset');
+
               // Department Configuration
               Route::get('/departments', [\App\Http\Controllers\SuperAdmin\DepartmentController::class, 'index'])->name('departments.index');
 
-              // Database Backup & Maintenance
+              // Database Backup & Recovery
              Route::get('/backup', [\App\Http\Controllers\SuperAdmin\BackupController::class, 'index'])->name('backup.index');
              Route::post('/backup/trigger', [\App\Http\Controllers\SuperAdmin\BackupController::class, 'trigger'])->name('backup.trigger');
+             Route::post('/backup/schedule', [\App\Http\Controllers\SuperAdmin\BackupController::class, 'updateSchedule'])->name('backup.schedule');
              Route::post('/backup/prune', [\App\Http\Controllers\SuperAdmin\BackupController::class, 'prune'])->name('backup.prune');
+             Route::post('/backup/{backupRun}/verify', [\App\Http\Controllers\SuperAdmin\BackupController::class, 'verify'])->name('backup.verify');
+             Route::get('/backup/{backupRun}/download', [\App\Http\Controllers\SuperAdmin\BackupController::class, 'download'])
+                 ->middleware('permission:backup.download')
+                 ->name('backup.download');
+             Route::post('/backup/{backupRun}/restore', [\App\Http\Controllers\SuperAdmin\BackupController::class, 'restore'])
+                 ->middleware('permission:backup.restore')
+                 ->name('backup.restore');
          });
 
     // ═══════════════════════════════════════════════════════════════════
@@ -231,6 +285,11 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
                  // ── Operations Monitor ─────────────────────────────────────
                  Route::get('operations', [\App\Http\Controllers\Admin\OperationsMonitorController::class, 'index'])->name('operations.index');
 
+                 // ── SORS Schedule Approvals (Admin Approval Queue) ─────────
+                 Route::get('sors-approvals', [\App\Http\Controllers\Admin\SorsScheduleApprovalController::class, 'index'])
+                     ->middleware('permission:sors.schedules.approve')
+                     ->name('sors-approvals.index');
+
                  // ── Patient Intake & Portal Account Linking ────────────────
                  Route::get('patients/intake', [\App\Http\Controllers\Admin\PatientIntakeController::class, 'create'])->name('patients.intake');
                  Route::post('patients/{patient}/link-portal', [\App\Http\Controllers\Admin\PatientIntakeController::class, 'linkAccount'])->name('patients.link-portal');
@@ -238,6 +297,30 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
                  // ── Audit Logs (read-only) ──────────────────────────────────────────────────────────────
                  Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
                  Route::get('audit-logs/{auditLog}', [AuditLogController::class, 'show'])->name('audit-logs.show');
+             });
+
+             // ── LIS & RIS Operational Catalog & Service Pricing (Permission-Enforced; Admin Operational Ownership) ──
+             Route::prefix('pricing/diagnostics')->name('pricing.')->group(function () {
+                 Route::get('/', [\App\Http\Controllers\Admin\DiagnosticCatalogPricingController::class, 'index'])
+                      ->name('diagnostics.index');
+                 Route::post('/lab-tests', [\App\Http\Controllers\Admin\DiagnosticCatalogPricingController::class, 'storeLabTest'])
+                      ->middleware(['permission:lis.catalog.manage', 'permission:lis.pricing.manage'])
+                      ->name('lab-tests.store');
+                 Route::put('/lab-tests/{labTest}', [\App\Http\Controllers\Admin\DiagnosticCatalogPricingController::class, 'updateLabTest'])
+                      ->middleware('permission:lis.pricing.manage')
+                      ->name('lab-tests.update');
+                 Route::post('/ris-procedures', [\App\Http\Controllers\Admin\DiagnosticCatalogPricingController::class, 'storeRisProcedure'])
+                      ->middleware(['permission:ris.catalog.manage', 'permission:ris.pricing.manage'])
+                      ->name('ris-procedures.store');
+                 Route::put('/ris-procedures/{service}', [\App\Http\Controllers\Admin\DiagnosticCatalogPricingController::class, 'updateRisProcedure'])
+                      ->middleware('permission:ris.pricing.manage')
+                      ->name('ris-procedures.update');
+                 Route::post('/change-requests', [\App\Http\Controllers\Admin\DiagnosticCatalogPricingController::class, 'submitChangeRequest'])
+                      ->name('change-requests.store');
+                 Route::patch('/change-requests/{changeRequest}/approve', [\App\Http\Controllers\Admin\DiagnosticCatalogPricingController::class, 'approveChangeRequest'])
+                      ->name('change-requests.approve');
+                 Route::patch('/change-requests/{changeRequest}/reject', [\App\Http\Controllers\Admin\DiagnosticCatalogPricingController::class, 'rejectChangeRequest'])
+                      ->name('change-requests.reject');
              });
          });
 
@@ -444,6 +527,10 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
                   ->middleware('role:radiology')
                   ->name('requests.complete');
 
+             Route::get('results', [RadiologyReportController::class, 'resultsIndex'])
+                  ->middleware('role:super_admin,admin,doctor,radiology')
+                  ->name('results.index');
+
              Route::resource('reports', RadiologyReportController::class)
                   ->parameters(['reports' => 'radiologyReport'])
                   ->middleware('role:super_admin,admin,doctor,radiology');
@@ -465,7 +552,7 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
                   ->name('reports.release');
 
              Route::get('catalog', [RadiologyRequestController::class, 'catalogIndex'])
-                  ->middleware('role:super_admin,admin,radiology')
+                  ->middleware('role:super_admin,admin,doctor,radiology')
                   ->name('catalog.index');
 
              Route::get('resources', [RadiologyRequestController::class, 'resourcesIndex'])
@@ -1122,6 +1209,19 @@ Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(funct
              });
          });
 
+
+    // ═══════════════════════════════════════════════════════════════════
+    // SECURE PRINT, ENCRYPTED PDF & ENCRYPTED CSV EXPORTS (NON-PMS ONLY)
+    // ═══════════════════════════════════════════════════════════════════
+    Route::prefix('secure-export')
+         ->name('secure-export.')
+         ->group(function () {
+             Route::post('/execute', [\App\Http\Controllers\SecureExportController::class, 'execute'])
+                  ->name('execute');
+             Route::get('/print/{token}', [\App\Http\Controllers\SecureExportController::class, 'printView'])
+                  ->where('token', '[A-Za-z0-9]{40,80}')
+                  ->name('print');
+         });
 
     // ═══════════════════════════════════════════════════════════════════
     // PATIENT HEALTHCARE PORTAL (Personal Self-Service)

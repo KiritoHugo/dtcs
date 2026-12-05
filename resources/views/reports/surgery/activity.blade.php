@@ -47,10 +47,17 @@
                 <i class="bi bi-door-open text-primary"></i>
                 <span>OR Utilization</span>
             </a>
-            <button type="button" onclick="window.print()" class="sw-btn-export">
-                <i class="bi bi-printer"></i>
-                <span>Print Report</span>
-            </button>
+            @include('partials._secure_export_actions', [
+                'resourceType' => 'report_surgery_activity',
+                'label'        => 'Surgery Activity Report',
+                'printLabel'   => 'Print Report',
+                'filters'      => [
+                    'date_from' => request('date_from', $from->format('Y-m-d')),
+                    'date_to'   => request('date_to', $to->format('Y-m-d')),
+                    'status'    => request('status'),
+                    'doctor_id' => request('doctor_id'),
+                ],
+            ])
         </div>
     </div>
 

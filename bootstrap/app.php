@@ -28,8 +28,9 @@ return Application::configure(basePath: dirname(__DIR__))
                 | SymfonyRequest::HEADER_X_FORWARDED_PROTO
         );
 
-        // Enforce active-account validation, single active session, session inactivity timeout & session lock checks on web requests
+        // Enforce active-account validation, single active session, session inactivity timeout, session lock & request telemetry on web requests
         $middleware->web(append: [
+            \App\Http\Middleware\RecordSystemRequestMetrics::class,
             EnsureUserIsActive::class,
             EnsureSingleSessionActive::class,
             \App\Http\Middleware\EnsureSessionInactivity::class,
@@ -46,6 +47,16 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontFlash([
+            'current_password',
+            'password',
+            'password_confirmation',
+            'print_password',
+            'print_password_confirmation',
+            'new_print_password',
+            'new_print_password_confirmation',
+        ]);
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*'),
         );

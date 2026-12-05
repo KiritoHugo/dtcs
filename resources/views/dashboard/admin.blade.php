@@ -105,6 +105,14 @@
         </div>
     </div>
     <div class="pms-top-actions">
+        @if(auth()->user()?->hasPermission('sors.schedules.approve'))
+            <a href="{{ route('admin.sors-approvals.index') }}" class="btn btn-sm btn-outline-success">
+                <i class="bi bi-calendar2-check me-1"></i>SORS Approvals
+                @if(($stats['pending_sors_approvals'] ?? 0) > 0)
+                    <span class="badge bg-warning text-dark ms-1">{{ $stats['pending_sors_approvals'] }}</span>
+                @endif
+            </a>
+        @endif
         <a href="{{ route('admin.operations.index') }}" class="btn btn-sm btn-outline-primary">
             <i class="bi bi-activity me-1"></i>Operations Monitor
         </a>
@@ -172,7 +180,7 @@
     <a href="#system-alerts-section" class="pms-kpi-card tone-red">
         <div>
             <div class="pms-kpi-icon tone-red"><i class="bi bi-shield-exclamation"></i></div>
-            <div class="pms-kpi-label">Operational Alerts</div>
+            <div class="pms-kpi-label">Account &amp; Operational Alerts</div>
             <div class="pms-kpi-value">{{ number_format($stats['operational_alerts'] ?? $systemAlerts->count()) }}</div>
         </div>
         <span class="pms-kpi-link tone-red">Review Alerts <i class="bi bi-arrow-right"></i></span>
@@ -180,15 +188,15 @@
 </div>
 
 {{-- ══════════════════════════════════════════════════════════════════════
-     SECTION 2: SYSTEM & SECURITY MONITORING & ADMINISTRATIVE TOOLS
+     SECTION 2: ACCOUNT & OPERATIONAL ALERTS + ADMINISTRATIVE TOOLS
      ══════════════════════════════════════════════════════════════════════ --}}
 <div class="row g-4 mb-4">
-    {{-- Critical System & Security Alerts --}}
+    {{-- Account Lockouts & Operational Alerts --}}
     <div class="col-lg-7" id="system-alerts-section">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
                 <h6 class="mb-0 fw-bold text-danger d-flex align-items-center">
-                    <i class="bi bi-shield-alert me-2"></i>Critical System & Security Alerts
+                    <i class="bi bi-shield-alert me-2"></i>Account Lockouts &amp; Operational Alerts
                 </h6>
                 <span class="badge {{ $systemAlerts->isNotEmpty() ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle' }} px-2 py-1">
                     {{ $systemAlerts->count() }} {{ $systemAlerts->count() === 1 ? 'Alert' : 'Alerts' }}
@@ -248,22 +256,31 @@
             </div>
             <div class="card-body">
                 <div class="row g-2">
-                    {{-- Tool 1: User Accounts --}}
+                    @if(auth()->user()?->hasPermission('sors.schedules.approve'))
+                    {{-- Tool 1: SORS Schedule Approvals --}}
                     <div class="col-12">
-                        <a href="{{ route('admin.users.index') }}"
+                        <a href="{{ route('admin.sors-approvals.index') }}"
                            class="card border border-light-subtle shadow-xs p-3 bg-white text-decoration-none admin-tool-tile d-flex flex-row align-items-center justify-content-between">
                             <div class="d-flex align-items-center">
-                                <div class="icon-shape bg-teal bg-opacity-10 rounded-3 p-2 me-3 d-flex align-items-center justify-content-center transition-all" style="width: 36px; height: 36px; color: #0d9488; background-color: rgba(13, 148, 136, 0.1);">
-                                    <i class="bi bi-people-fill fs-5"></i>
+                                <div class="icon-shape bg-success bg-opacity-10 text-success rounded-3 p-2 me-3 d-flex align-items-center justify-content-center transition-all" style="width: 36px; height: 36px;">
+                                    <i class="bi bi-calendar2-check fs-5"></i>
                                 </div>
                                 <div>
-                                    <div class="fw-bold text-dark small">User Accounts Oversight</div>
-                                    <p class="text-muted mb-0" style="font-size: 11px;">View hospital user directory, unlock accounts, reset passwords</p>
+                                    <div class="fw-bold text-dark small d-flex align-items-center gap-2">
+                                        <span>SORS Schedule Approvals</span>
+                                        @if(($stats['pending_sors_approvals'] ?? 0) > 0)
+                                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle" style="font-size: 0.68rem;">
+                                                {{ number_format($stats['pending_sors_approvals']) }} Pending
+                                            </span>
+                                        @endif
+                                    </div>
+                                    <p class="text-muted mb-0" style="font-size: 11px;">Review and approve proposed Operating Room schedules</p>
                                 </div>
                             </div>
                             <i class="bi bi-chevron-right text-muted small"></i>
                         </a>
                     </div>
+                    @endif
 
                     {{-- Tool 2: Operations Monitor --}}
                     <div class="col-12">
@@ -282,24 +299,43 @@
                         </a>
                     </div>
 
-                    {{-- Tool 3: Patient Directory (Read-Only) --}}
+                    @if(auth()->user()?->hasPermission('lis.pricing.manage') || auth()->user()?->hasPermission('ris.pricing.manage') || auth()->user()?->hasPermission('lis.pricing.view') || auth()->user()?->hasPermission('ris.pricing.view'))
+                    {{-- Tool 3: Catalog & Service Pricing --}}
                     <div class="col-12">
-                        <a href="{{ route('patients.index') }}"
+                        <a href="{{ route('admin.pricing.diagnostics.index') }}"
+                           class="card border border-light-subtle shadow-xs p-3 bg-white text-decoration-none admin-tool-tile d-flex flex-row align-items-center justify-content-between">
+                            <div class="d-flex align-items-center">
+                                <div class="icon-shape bg-teal bg-opacity-10 rounded-3 p-2 me-3 d-flex align-items-center justify-content-center transition-all" style="width: 36px; height: 36px; color: #0d9488; background-color: rgba(13, 148, 136, 0.1);">
+                                    <i class="bi bi-tags fs-5"></i>
+                                </div>
+                                <div>
+                                    <div class="fw-bold text-dark small">Catalog &amp; Service Pricing</div>
+                                    <p class="text-muted mb-0" style="font-size: 11px;">Manage LIS laboratory tests, RIS imaging procedures, and standard fees</p>
+                                </div>
+                            </div>
+                            <i class="bi bi-chevron-right text-muted small"></i>
+                        </a>
+                    </div>
+                    @endif
+
+                    {{-- Tool 4: Hospital Settings & Financial Rules --}}
+                    <div class="col-12">
+                        <a href="{{ route('admin.hospital-settings.index') }}"
                            class="card border border-light-subtle shadow-xs p-3 bg-white text-decoration-none admin-tool-tile d-flex flex-row align-items-center justify-content-between">
                             <div class="d-flex align-items-center">
                                 <div class="icon-shape bg-primary bg-opacity-10 text-primary rounded-3 p-2 me-3 d-flex align-items-center justify-content-center transition-all" style="width: 36px; height: 36px;">
-                                    <i class="bi bi-folder2-open fs-5"></i>
+                                    <i class="bi bi-building-gear fs-5"></i>
                                 </div>
                                 <div>
-                                    <div class="fw-bold text-dark small">Patient Directory (Read-Only)</div>
-                                    <p class="text-muted mb-0" style="font-size: 11px;">Lookup patient profiles and correlate DTCS clinical records</p>
+                                    <div class="fw-bold text-dark small">Hospital Settings &amp; Financial Rules</div>
+                                    <p class="text-muted mb-0" style="font-size: 11px;">Configure hospital profile, clinic hours, queue rules, and discounts</p>
                                 </div>
                             </div>
                             <i class="bi bi-chevron-right text-muted small"></i>
                         </a>
                     </div>
 
-                    {{-- Tool 4: System Audit Logs --}}
+                    {{-- Tool 5: Operational Audit Logs --}}
                     <div class="col-12">
                         <a href="{{ route('admin.audit-logs.index') }}"
                            class="card border border-light-subtle shadow-xs p-3 bg-white text-decoration-none admin-tool-tile d-flex flex-row align-items-center justify-content-between">
@@ -308,8 +344,8 @@
                                     <i class="bi bi-journal-text fs-5"></i>
                                 </div>
                                 <div>
-                                    <div class="fw-bold text-dark small">System Audit Logs</div>
-                                    <p class="text-muted mb-0" style="font-size: 11px;">Review system activity and security-significant events</p>
+                                    <div class="fw-bold text-dark small">Operational Audit Logs</div>
+                                    <p class="text-muted mb-0" style="font-size: 11px;">Review hospital operational and clinical activity trail</p>
                                 </div>
                             </div>
                             <i class="bi bi-chevron-right text-muted small"></i>
@@ -403,6 +439,11 @@
                     <span class="badge bg-success-subtle text-success border border-success-subtle py-1 px-2" style="font-size: 0.72rem;">
                         {{ number_format($moduleStats['sors']['completed'] ?? 0) }} Done
                     </span>
+                    @if(auth()->user()?->hasPermission('sors.schedules.approve') && ($stats['pending_sors_approvals'] ?? 0) > 0)
+                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle py-1 px-2" style="font-size: 0.72rem;">
+                            {{ number_format($stats['pending_sors_approvals']) }} Awaiting Approval
+                        </span>
+                    @endif
                 </div>
             </a>
 

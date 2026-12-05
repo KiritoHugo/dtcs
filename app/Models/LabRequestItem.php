@@ -17,12 +17,25 @@ class LabRequestItem extends Model
     protected $fillable = [
         'lab_request_id',
         'lab_test_id',
+        'test_code_snapshot',
+        'test_name_snapshot',
         'status',
         'price_snapshot',
+        'quantity',
+        'unit_price',
+        'surcharge_type',
+        'applied_surcharge',
+        'subtotal',
+        'pricing_snapshot_at',
     ];
 
     protected $casts = [
-        'price_snapshot' => 'decimal:2',
+        'price_snapshot'      => 'decimal:2',
+        'quantity'            => 'integer',
+        'unit_price'          => 'decimal:2',
+        'applied_surcharge'   => 'decimal:2',
+        'subtotal'            => 'decimal:2',
+        'pricing_snapshot_at' => 'datetime',
     ];
 
     public function labRequest(): BelongsTo
@@ -111,11 +124,18 @@ class LabRequestItem extends Model
 
     public function getTestNameAttribute(): string
     {
-        return $this->labTest?->name ?? 'Lab Test';
+        return $this->test_name_snapshot ?: ($this->labTest?->name ?? 'Lab Test');
     }
 
     public function getEffectivePriceAttribute(): float
     {
+        if ($this->subtotal !== null) {
+            return (float) $this->subtotal;
+        }
+        if ($this->unit_price !== null) {
+            return round(((float) $this->unit_price * max(1, (int) ($this->quantity ?? 1))) + (float) ($this->applied_surcharge ?? 0), 2);
+        }
+
         return (float) ($this->price_snapshot ?? $this->labTest?->price ?? 0);
     }
 

@@ -17,12 +17,21 @@ class StoreLabRequestRequest extends FormRequest
     {
         return [
             'patient_id'        => 'required|integer|exists:patients,id',
-            'priority'          => 'required|in:Routine,Urgent,STAT',
+            'priority'          => 'required|in:Routine,Urgent,STAT,Emergency',
             'clinical_notes'    => 'nullable|string|max:1000',
             'tests'             => 'required|array|min:1',
             'tests.*'           => 'integer|exists:lab_tests,id',
             'redirect_to'       => 'nullable|in:index,show',
             '_submission_token' => 'nullable|string|max:80',
+            // Reject client-submitted price / surcharge / financial status manipulation
+            'price'             => 'prohibited',
+            'unit_price'        => 'prohibited',
+            'price_snapshot'    => 'prohibited',
+            'applied_surcharge' => 'prohibited',
+            'surcharge_amount'  => 'prohibited',
+            'subtotal'          => 'prohibited',
+            'total_amount'      => 'prohibited',
+            'financial_status'  => 'prohibited',
         ];
     }
 

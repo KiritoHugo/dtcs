@@ -71,9 +71,16 @@
     <div class="col-lg-8">
         {{-- Clinical Diet Order Specification Card --}}
         <div class="card border-0 shadow-sm mb-3" style="border-radius: 0.75rem;">
-            <div class="card-header bg-white border-bottom py-3 px-4 d-flex justify-content-between align-items-center">
+            <div class="card-header bg-white border-bottom py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <span class="fw-bold"><i class="bi bi-clipboard2-pulse text-primary me-2"></i>Clinical Diet Order Details</span>
-                <span class="badge bg-{{ $dietRequest->statusBadge }}">{{ $dietRequest->status }}</span>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    @include('partials._secure_export_actions', [
+                        'resourceType' => 'diet_request',
+                        'resourceId'   => $dietRequest->id,
+                        'label'        => 'Diet Request — ' . $dietRequest->request_no,
+                    ])
+                    <span class="badge bg-{{ $dietRequest->statusBadge }}">{{ $dietRequest->status }}</span>
+                </div>
             </div>
             <div class="card-body p-4">
                 <div class="row g-3 mb-3">

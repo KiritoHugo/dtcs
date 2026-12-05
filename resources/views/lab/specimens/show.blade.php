@@ -135,15 +135,22 @@
                     @endif
                 </dl>
             </div>
-            <div class="card-footer bg-white d-flex gap-2 flex-wrap">
-                @if($specimen->labRequest)
-                    <a href="{{ route('lab.requests.show', $specimen->labRequest) }}" class="btn btn-sm btn-outline-primary">
-                        <i class="bi bi-arrow-left me-1"></i>Back to Lab Request
+            <div class="card-footer bg-white d-flex gap-2 flex-wrap justify-content-between align-items-center">
+                <div class="d-flex gap-2 flex-wrap">
+                    @if($specimen->labRequest)
+                        <a href="{{ route('lab.requests.show', $specimen->labRequest) }}" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-arrow-left me-1"></i>Back to Lab Request
+                        </a>
+                    @endif
+                    <a href="{{ route('lab.requests.index') }}" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-list-task me-1"></i>All Lab Requests
                     </a>
-                @endif
-                <a href="{{ route('lab.requests.index') }}" class="btn btn-sm btn-outline-secondary">
-                    <i class="bi bi-list-task me-1"></i>All Lab Requests
-                </a>
+                </div>
+                @include('partials._secure_export_actions', [
+                    'resourceType' => 'lab_specimen',
+                    'resourceId'   => $specimen->id,
+                    'label'        => 'Lab Specimen — ' . $specimen->specimen_no,
+                ])
             </div>
         </div>
     </div>

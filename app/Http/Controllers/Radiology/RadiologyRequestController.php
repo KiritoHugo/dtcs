@@ -5,10 +5,13 @@ namespace App\Http\Controllers\Radiology;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreRadiologyRequestRequest;
 use App\Models\ActivityLog;
+use App\Models\CatalogService;
 use App\Models\RadiologyImage;
 use App\Models\RadiologyRequest;
 use App\Models\Patient;
 use App\Models\User;
+use App\Services\Billing\DiagnosticBillingBoundaryService;
+use App\Services\Pricing\DiagnosticPricingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -23,6 +26,10 @@ use Illuminate\View\View;
  */
 class RadiologyRequestController extends Controller
 {
+    public function __construct(
+        protected DiagnosticPricingService $pricingService,
+        protected DiagnosticBillingBoundaryService $billingBoundary
+    ) {}
     public function index(Request $request): View
     {
         $this->authorize('viewAny', RadiologyRequest::class);
@@ -44,29 +51,56 @@ class RadiologyRequestController extends Controller
             });
         }
 
+        $isTrackingView = $request->input('view') === 'tracking';
+
         if ($s = $request->input('status')) {
             $query->where('status', $s);
-        } elseif ($request->input('view') === 'tracking') {
-            $query->whereIn('status', ['Scheduled', 'In Progress']);
+        } elseif ($isTrackingView) {
+            // Examination Worklist: active accepted/scheduled/in-progress studies AND completed studies awaiting findings/finalization
+            $query->where(function ($q) {
+                $q->whereIn('status', ['Scheduled', 'In Progress'])
+                  ->orWhere(function ($completed) {
+                      $completed->where('status', 'Completed')
+                          ->where(function ($rep) {
+                              $rep->whereDoesntHave('report')
+                                  ->orWhereHas('report', fn ($r) => $r->where('status', 'Draft'));
+                          });
+                  });
+            });
         }
         if ($m = $request->input('modality')) { $query->where('modality', $m); }
 
         $radiologyRequests = $query->latest()->paginate(15)->withQueryString();
         $modalities = ['X-Ray', 'CT Scan', 'MRI', 'Ultrasound', 'Mammography', 'Fluoroscopy'];
         $statuses   = ['Pending', 'Scheduled', 'In Progress', 'Completed', 'Cancelled'];
-        $isTrackingView = $request->input('view') === 'tracking';
 
-        return view('radiology.requests.index', compact('radiologyRequests', 'modalities', 'statuses', 'isTrackingView'));
+        $worklistStats = null;
+        if ($isTrackingView) {
+            $baseWorklist = RadiologyRequest::query();
+            if ($user && $user->hasRole('doctor')) {
+                $baseWorklist->where('doctor_id', $user->id);
+            }
+
+            $worklistStats = [
+                'scheduled'        => (clone $baseWorklist)->where('status', 'Scheduled')->count(),
+                'in_progress'      => (clone $baseWorklist)->where('status', 'In Progress')->count(),
+                'awaiting_findings'=> (clone $baseWorklist)->where('status', 'Completed')->whereDoesntHave('report')->count(),
+                'draft_review'     => (clone $baseWorklist)->where('status', 'Completed')->whereHas('report', fn ($r) => $r->where('status', 'Draft'))->count(),
+            ];
+        }
+
+        return view('radiology.requests.index', compact('radiologyRequests', 'modalities', 'statuses', 'isTrackingView', 'worklistStats'));
     }
 
     public function create(): View
     {
         $this->authorize('create', RadiologyRequest::class);
 
-        $patients   = Patient::orderBy('last_name')->get(['id', 'patient_no', 'first_name', 'last_name']);
+        $patients   = Patient::orderBy('last_name')->get(['id', 'patient_no', 'first_name', 'last_name', 'patient_type']);
         $modalities = ['X-Ray', 'CT Scan', 'MRI', 'Ultrasound', 'Mammography', 'Fluoroscopy'];
+        $procedures = CatalogService::activeRis()->orderBy('modality')->orderBy('name')->get();
 
-        return view('radiology.requests.create', compact('patients', 'modalities'));
+        return view('radiology.requests.create', compact('patients', 'modalities', 'procedures'));
     }
 
     public function store(StoreRadiologyRequestRequest $request): RedirectResponse
@@ -76,12 +110,19 @@ class RadiologyRequestController extends Controller
         $validated = $request->validated();
 
         DB::transaction(function () use ($validated, $request): void {
+            $selectedProcedure = ! empty($validated['catalog_service_id'])
+                ? CatalogService::activeRis()->find($validated['catalog_service_id'])
+                : null;
+
             $created = RadiologyRequest::create(array_merge($validated, [
                 'request_no'   => RadiologyRequest::generateNextRequestNo(),
                 'doctor_id'    => Auth::id(),
                 'status'       => 'Pending',
                 'requested_at' => now(),
             ]));
+
+            $this->pricingService->snapshotRadiologyRequestItem($created, $selectedProcedure);
+            $this->billingBoundary->registerRadiologyRequestCharge($created, Auth::id());
 
             ActivityLog::create([
                 'user_id'       => Auth::id(),
@@ -106,6 +147,9 @@ class RadiologyRequestController extends Controller
         $radiologyRequest->load(
             'patient',
             'doctor',
+            'catalogService',
+            'items',
+            'billingForwarding',
             'scheduledBy',
             'startedBy',
             'completedBy',
@@ -127,17 +171,29 @@ class RadiologyRequestController extends Controller
     {
         $this->authorize('update', $radiologyRequest);
 
-        $patients   = Patient::orderBy('last_name')->get(['id', 'patient_no', 'first_name', 'last_name']);
+        $patients   = Patient::orderBy('last_name')->get(['id', 'patient_no', 'first_name', 'last_name', 'patient_type']);
         $modalities = ['X-Ray', 'CT Scan', 'MRI', 'Ultrasound', 'Mammography', 'Fluoroscopy'];
+        $procedures = CatalogService::activeRis()->orderBy('modality')->orderBy('name')->get();
 
-        return view('radiology.requests.edit', compact('radiologyRequest', 'patients', 'modalities'));
+        return view('radiology.requests.edit', compact('radiologyRequest', 'patients', 'modalities', 'procedures'));
     }
 
     public function update(StoreRadiologyRequestRequest $request, RadiologyRequest $radiologyRequest): RedirectResponse
     {
         $this->authorize('update', $radiologyRequest);
 
-        $radiologyRequest->update($request->validated());
+        $validated = $request->validated();
+
+        DB::transaction(function () use ($validated, $radiologyRequest): void {
+            $selectedProcedure = ! empty($validated['catalog_service_id'])
+                ? CatalogService::activeRis()->find($validated['catalog_service_id'])
+                : null;
+
+            $radiologyRequest->update($validated);
+            $radiologyRequest->items()->delete();
+            $this->pricingService->snapshotRadiologyRequestItem($radiologyRequest->fresh(), $selectedProcedure);
+            $this->billingBoundary->registerRadiologyRequestCharge($radiologyRequest->fresh(), Auth::id());
+        });
 
         ActivityLog::create([
             'user_id'       => Auth::id(),
@@ -725,24 +781,34 @@ class RadiologyRequestController extends Controller
             ->get()
             ->keyBy('modality');
 
-        $services = collect([
-            ['code' => 'XR-CHEST',  'modality' => 'X-Ray',        'name' => 'Digital Radiography (X-Ray)',          'regions' => 'Chest PA/Lateral, Extremities, Spine, Abdomen',       'prep' => 'Remove metallic objects; confirm pregnancy status if applicable.'],
-            ['code' => 'CT-PLAIN',  'modality' => 'CT Scan',      'name' => 'Computed Tomography (CT Scan)',        'regions' => 'Head, Chest, Abdomen/Pelvis, Contrast/Non-Contrast',  'prep' => 'Verify renal function (creatinine) & allergy history for contrast studies.'],
-            ['code' => 'MRI-STD',   'modality' => 'MRI',          'name' => 'Magnetic Resonance Imaging (MRI)',     'regions' => 'Brain, Spine, Musculoskeletal, Soft Tissue',          'prep' => 'Complete ferromagnetic / implant safety screening checklist.'],
-            ['code' => 'US-GEN',    'modality' => 'Ultrasound',   'name' => 'Diagnostic Ultrasound / Sonography',   'regions' => 'Whole Abdomen, KUB, Pelvic, OB, Thyroid, Doppler',    'prep' => '6–8 hrs fasting for hepatobiliary; full bladder for pelvic/KUB.'],
-            ['code' => 'MAM-BIL',   'modality' => 'Mammography',  'name' => 'Digital Mammography',                  'regions' => 'Bilateral / Unilateral Breast Screening & Diagnostic','prep' => 'Avoid deodorant/lotion on day of exam; bring prior films if available.'],
-            ['code' => 'FLU-DYN',   'modality' => 'Fluoroscopy',  'name' => 'Real-Time Fluoroscopy',                'regions' => 'Upper GI Series, Barium Enema, Esophagram, Voiding',  'prep' => 'NPO per contrast study protocol; verify contrast allergies.'],
-        ])->map(function (array $svc) use ($countsByModality) {
-            $row = $countsByModality->get($svc['modality']);
-            $svc['total_requests'] = (int) ($row?->total ?? 0);
-            $svc['completed_count'] = (int) ($row?->completed ?? 0);
-            return $svc;
+        $dbProcedures = CatalogService::where('module', 'RIS')->orderBy('code')->get();
+
+        $services = $dbProcedures->map(function (CatalogService $proc) use ($countsByModality) {
+            $row = $countsByModality->get($proc->modality);
+
+            return [
+                'id'                  => $proc->id,
+                'code'                => $proc->code,
+                'modality'            => $proc->modality ?: 'General',
+                'category'            => $proc->category ?: 'Diagnostic Imaging',
+                'name'                => $proc->name,
+                'regions'             => $proc->covered_regions ?: ($proc->default_body_part ?: 'Standard protocol'),
+                'prep'                => $proc->preparation_notes ?: ($proc->description ?: 'Standard departmental preparation.'),
+                'base_price'          => round((float) ($proc->base_price ?? 0), 2),
+                'stat_surcharge'      => round((float) ($proc->stat_surcharge ?? 0), 2),
+                'emergency_surcharge' => round((float) ($proc->emergency_surcharge ?? 0), 2),
+                'effective_from'      => $proc->effective_from?->format('M d, Y'),
+                'status'              => $proc->status,
+                'total_requests'      => (int) ($row?->total ?? 0),
+                'completed_count'     => (int) ($row?->completed ?? 0),
+            ];
         });
 
         if ($search = trim((string) $request->input('search', ''))) {
             $services = $services->filter(fn ($s) =>
                 stripos($s['name'], $search) !== false
                 || stripos($s['modality'], $search) !== false
+                || stripos($s['category'], $search) !== false
                 || stripos($s['code'], $search) !== false
                 || stripos($s['regions'], $search) !== false
             )->values();
