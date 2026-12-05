@@ -272,10 +272,20 @@
             </div>
         </div>
 
-        {{-- Expiry countdown --}}
+        {{-- Expiry countdown (actual server-side remaining seconds) --}}
+        @php
+            $initialRemaining = isset($remainingSeconds) ? max(0, (int) $remainingSeconds) : ($expiresMinutes * 60);
+            $initMins = intdiv($initialRemaining, 60);
+            $initSecs = str_pad((string) ($initialRemaining % 60), 2, '0', STR_PAD_LEFT);
+        @endphp
         <div id="otp-countdown-wrap" class="text-center" style="color: var(--soft);"
-             data-expires-minutes="{{ $expiresMinutes }}">
-            Code expires in <strong id="otp-countdown" style="font-family: var(--font-mono); color: var(--ink);">{{ $expiresMinutes }}:00</strong>
+             data-expires-minutes="{{ $expiresMinutes }}"
+             data-remaining-seconds="{{ $initialRemaining }}">
+            @if ($initialRemaining > 0)
+                Code expires in <strong id="otp-countdown" style="font-family: var(--font-mono); color: var(--ink);">{{ $initMins }}:{{ $initSecs }}</strong>
+            @else
+                <strong style="font-family: var(--font-mono); color: #dc2626;">The verification code has expired.</strong>
+            @endif
         </div>
 
         {{-- Submit (exact primary btn-auth from Staff Sign In) --}}
@@ -372,13 +382,21 @@ document.addEventListener('DOMContentLoaded', function () {
         }, 6000);
     }
 
-    // ── 1. OTP Expiry Countdown ───────────────────────────────────────────────
+    // ── 1. OTP Expiry Countdown (based on actual server remaining seconds) ────
     var wrapEl         = document.getElementById('otp-countdown-wrap');
     var expiresMinutes = wrapEl ? parseInt(wrapEl.dataset.expiresMinutes, 10) : 3;
-    var totalSeconds   = expiresMinutes * 60;
+    var totalSeconds   = wrapEl && wrapEl.dataset.remainingSeconds !== undefined
+        ? parseInt(wrapEl.dataset.remainingSeconds, 10)
+        : (expiresMinutes * 60);
     var countdownEl    = document.getElementById('otp-countdown');
     var submitBtn      = document.getElementById('otp-submit-btn');
     var otpInput       = document.getElementById('otp');
+
+    if (totalSeconds <= 0 && submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.style.opacity = '0.5';
+        submitBtn.style.cursor = 'not-allowed';
+    }
 
     if (countdownEl && totalSeconds > 0) {
         var remaining = totalSeconds;

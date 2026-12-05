@@ -106,6 +106,31 @@
                         <h6 class="m-0 fw-bold text-dark"><i class="bi bi-shield-lock me-2 text-success"></i> OTP Login Policy</h6>
                     </div>
                     <div class="card-body small">
+                        @if(isset($otpPolicyState))
+                            @if(!($otpPolicyState['env_valid'] ?? true))
+                                <div class="alert alert-danger py-2 px-3 mb-3">
+                                    <i class="bi bi-exclamation-octagon-fill me-1"></i>
+                                    <strong>Invalid Environment Configuration:</strong>
+                                    <code>OTP_LOGIN_POLICY</code> is set to an unsupported value (<code>{{ $otpPolicyState['env_policy'] ?: '(empty)' }}</code>).
+                                    Login fails closed until <code>OTP_LOGIN_POLICY</code> is set to <code>every_login</code> or <code>disabled</code>.
+                                </div>
+                            @else
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 mb-3 rounded bg-light border">
+                                    <div>
+                                        <span class="text-muted">Effective Runtime Policy:</span>
+                                        @if($otpPolicyState['policy'] === 'every_login')
+                                            <span class="badge bg-success ms-1">OTP Required on Every Login</span>
+                                        @else
+                                            <span class="badge bg-warning text-dark ms-1">OTP Disabled</span>
+                                        @endif
+                                    </div>
+                                    <span class="text-muted" style="font-size: 0.74rem;">
+                                        Source:
+                                        <strong>{{ $otpPolicyState['source'] === 'database' ? 'Super Admin Override (Authoritative)' : 'Environment Fallback (' . $otpPolicyState['env_policy'] . ')' }}</strong>
+                                    </span>
+                                </div>
+                            @endif
+                        @endif
                         <div class="form-check form-switch mb-3">
                             <input class="form-check-input" type="checkbox" name="system_otp_every_login_enabled" value="1" id="sw_otp" {{ old('system_otp_every_login_enabled', $current['system.otp_every_login_enabled'] ?? true) ? 'checked' : '' }}>
                             <label class="form-check-label fw-semibold" for="sw_otp">Require OTP Verification on Every Login (Default: Enabled)</label>

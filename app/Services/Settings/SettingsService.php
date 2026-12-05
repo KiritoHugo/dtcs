@@ -89,7 +89,9 @@ class SettingsService
 
         $val = match ($type) {
             'integer', 'integer_nullable' => is_null($rawVal) || $rawVal === '' ? null : (int) $rawVal,
-            'boolean'                      => (bool) $rawVal,
+            'boolean'                      => is_string($rawVal)
+                ? filter_var($rawVal, FILTER_VALIDATE_BOOLEAN)
+                : (bool) $rawVal,
             'array'                        => is_array($rawVal) ? $rawVal : (is_string($rawVal) ? json_decode($rawVal, true) ?? [] : []),
             default                        => is_null($rawVal) ? null : (string) $rawVal,
         };
@@ -105,6 +107,22 @@ class SettingsService
         }
 
         return $val ?? $default;
+    }
+
+    /**
+     * Check whether a setting has an explicit database override stored in system_settings.
+     */
+    public function hasDatabaseOverride(string $key): bool
+    {
+        if (! SettingsRegistry::exists($key)) {
+            return false;
+        }
+
+        try {
+            return SystemSetting::where('setting_key', $key)->exists();
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 
     /**
@@ -182,6 +200,8 @@ class SettingsService
                 ]);
 
                 try {
+                    $isSecurityDowngrade = $this->isSecurityDowngrade($key, $oldValue, $value);
+
                     ActivityLog::create([
                         'user_id'           => $userId,
                         'action'            => 'Setting Updated',
@@ -198,7 +218,7 @@ class SettingsService
                         'previous_value'    => [$key => $oldValue],
                         'new_value'         => [$key => $value],
                         'ip_address'        => $ip,
-                        'severity'          => ActivityLog::SEVERITY_INFO,
+                        'severity'          => $isSecurityDowngrade ? ActivityLog::SEVERITY_WARNING : ActivityLog::SEVERITY_INFO,
                         'result'            => ActivityLog::RESULT_SUCCESS,
                         'logged_at'         => now(),
                     ]);
@@ -250,5 +270,42 @@ class SettingsService
         foreach ($values as $key => $value) {
             $this->set($key, $value, $scope, $userId, $reason, $ip);
         }
+    }
+
+    /**
+     * Determine whether a setting change weakens authentication, session, or platform security controls.
+     */
+    protected function isSecurityDowngrade(string $key, mixed $oldValue, mixed $newValue): bool
+    {
+        $securityBooleans = [
+            'system.otp_every_login_enabled',
+            'system.single_session_enabled',
+            'system.session_lock_enabled',
+            'security.password_require_mixed_case',
+            'security.password_require_numbers',
+            'security.password_require_symbols',
+        ];
+
+        if (in_array($key, $securityBooleans, true) && (bool) $oldValue === true && (bool) $newValue === false) {
+            return true;
+        }
+
+        if ($key === 'maintenance.enabled' && (bool) $oldValue === false && (bool) $newValue === true) {
+            return true;
+        }
+
+        if ($key === 'security.password_min_length' && is_numeric($oldValue) && is_numeric($newValue) && (int) $newValue < (int) $oldValue) {
+            return true;
+        }
+
+        if ($key === 'security.max_login_attempts' && is_numeric($oldValue) && is_numeric($newValue) && (int) $newValue > (int) $oldValue) {
+            return true;
+        }
+
+        if ($key === 'system.otp_max_attempts' && is_numeric($oldValue) && is_numeric($newValue) && (int) $newValue > (int) $oldValue) {
+            return true;
+        }
+
+        return false;
     }
 }

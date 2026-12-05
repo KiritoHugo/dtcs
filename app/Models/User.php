@@ -45,7 +45,7 @@ class User extends Authenticatable
         'lockout_until',
     ];
 
-    protected $hidden = ['password', 'print_password', 'remember_token'];
+    protected $hidden = ['password', 'print_password', 'remember_token', 'login_token'];
 
     protected static function booted(): void
     {

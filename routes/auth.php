@@ -14,10 +14,8 @@ use App\Http\Controllers\Auth\VerifyEmailController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
-    Route::get('register', [RegisteredUserController::class, 'create'])
-        ->name('register');
-
-    Route::post('register', [RegisteredUserController::class, 'store']);
+    // Public self-registration is disabled; accounts are provisioned via Admin onboarding & Patient Portal Linking.
+    Route::match(['get', 'post'], 'register', [RegisteredUserController::class, 'create']);
 
     Route::get('login', [AuthenticatedSessionController::class, 'create'])
         ->name('login');
@@ -47,7 +45,7 @@ Route::middleware('prevent.back.history')->group(function () {
     Route::post('otp/resend', [OtpVerificationController::class, 'resend'])->name('otp.resend')->middleware('throttle:5,1');
 });
 
-Route::middleware(['prevent.back.history', 'auth'])->group(function () {
+Route::middleware(['prevent.back.history', 'auth', 'otp.verified'])->group(function () {
     // ── Session Inactivity Lock Routes ──────────────────────────────────────────
     Route::post('session/lock',        [SessionLockController::class, 'lock'])->name('session.lock');
     Route::get('session/lock-status',  [SessionLockController::class, 'status'])->name('session.lock-status');
@@ -71,7 +69,9 @@ Route::middleware(['prevent.back.history', 'auth'])->group(function () {
     Route::post('confirm-password', [ConfirmablePasswordController::class, 'store']);
 
     Route::put('password', [PasswordController::class, 'update'])->name('password.update');
+});
 
+Route::middleware(['prevent.back.history', 'auth'])->group(function () {
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
         ->name('logout');
 });

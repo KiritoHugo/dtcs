@@ -75,7 +75,9 @@ class GeneralSystemSettingsController extends Controller
             'm/d/Y'  => '12/05/2026 (m/d/Y)',
         ];
 
-        return view('super_admin.system_settings.index', compact('current', 'histories', 'timezones', 'dateFormats'));
+        $otpPolicyState = app(\App\Services\OtpService::class)->resolveLoginPolicy();
+
+        return view('super_admin.system_settings.index', compact('current', 'histories', 'timezones', 'dateFormats', 'otpPolicyState'));
     }
 
     public function update(Request $request): RedirectResponse

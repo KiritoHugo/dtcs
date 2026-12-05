@@ -77,16 +77,17 @@ class OtpVerificationController extends Controller
         $maskedLocal    = mb_substr($localPart, 0, 2) . str_repeat('*', max(0, mb_strlen($localPart) - 2));
         $maskedEmail    = $maskedLocal . '@' . $domain;
 
-        // Get cooldown remaining for resend button
-        $resendCooldown = $this->otpService->resendCooldownRemaining($user);
-
-        $expMinutes = (int) (app(\App\Services\Settings\SettingsService::class)->get('security.otp_expires_minutes') ?: config('otp.expires_minutes', 3));
+        // Get cooldown remaining for resend button and actual remaining expiry seconds
+        $resendCooldown   = $this->otpService->resendCooldownRemaining($user);
+        $expMinutes       = max(1, (int) (app(\App\Services\Settings\SettingsService::class)->get('security.otp_expires_minutes') ?: config('otp.expires_minutes', 3)));
+        $remainingSeconds = $this->otpService->remainingExpirySeconds($user);
 
         return response()
             ->view('auth.otp-verify', [
-                'maskedEmail'    => $maskedEmail,
-                'expiresMinutes' => $expMinutes,
-                'resendCooldown' => $resendCooldown,
+                'maskedEmail'      => $maskedEmail,
+                'expiresMinutes'   => $expMinutes,
+                'remainingSeconds' => $remainingSeconds,
+                'resendCooldown'   => $resendCooldown,
             ])
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private')
             ->header('Pragma', 'no-cache')
@@ -154,18 +155,29 @@ class OtpVerificationController extends Controller
         $newSessionId = $request->session()->getId();
 
         $hadPreviousSession   = false;
+        $previousSessionId    = null;
         $singleSessionEnabled = (bool) app(\App\Services\Settings\SettingsService::class)->get('system.single_session_enabled', true);
 
         // Update active_session_id with a database lock (same pattern as original controller)
-        DB::transaction(function () use ($user, $newSessionId, $singleSessionEnabled, &$hadPreviousSession) {
+        DB::transaction(function () use ($user, $newSessionId, $singleSessionEnabled, &$hadPreviousSession, &$previousSessionId) {
             $lockedUser = User::where('id', $user->id)->lockForUpdate()->first();
             if ($lockedUser) {
                 if ($singleSessionEnabled && ! empty($lockedUser->active_session_id) && $lockedUser->active_session_id !== $newSessionId) {
                     $hadPreviousSession = true;
+                    $previousSessionId  = $lockedUser->active_session_id;
                 }
                 $lockedUser->setActiveSession($newSessionId);
             }
         });
+
+        // Immediately destroy previous server-side session entry without touching the new active session
+        if ($hadPreviousSession && $singleSessionEnabled && is_string($previousSessionId) && $previousSessionId !== '' && $previousSessionId !== $newSessionId) {
+            try {
+                $request->session()->getHandler()->destroy($previousSessionId);
+            } catch (\Throwable $e) {
+                logger()->warning('Failed to destroy replaced session [' . $previousSessionId . ']: ' . $e->getMessage());
+            }
+        }
 
         // Broadcast real-time SessionReplaced event (when Single Session policy is active)
         if ($hadPreviousSession && $singleSessionEnabled) {
@@ -256,15 +268,18 @@ class OtpVerificationController extends Controller
                 ->with('resend_error', 'You have requested too many verification codes. Please try again later.');
         }
 
-        // Generate new OTP (invalidates the previous one)
-        $plainOtp   = $this->otpService->generate($user);
-        $expMinutes = (int) (app(\App\Services\Settings\SettingsService::class)->get('security.otp_expires_minutes') ?: config('otp.expires_minutes', 3));
+        // Generate new OTP (invalidates previous) and roll back record if email delivery fails
+        $generated  = $this->otpService->generateRecord($user);
+        $plainOtp   = $generated['otp'];
+        $otpRecord  = $generated['record'];
+        $expMinutes = max(1, (int) (app(\App\Services\Settings\SettingsService::class)->get('security.otp_expires_minutes') ?: config('otp.expires_minutes', 3)));
 
         // Send via email
         try {
             Mail::to($user->email)->send(new OtpNotificationMail($plainOtp, $expMinutes));
         } catch (\Throwable $e) {
-            logger()->error('OTP resend email failed: ' . $e->getMessage());
+            $this->otpService->discardFailedSend($otpRecord);
+            logger()->error('OTP resend email failed for account [' . $user->email . ']: ' . $e->getMessage());
             return redirect()->route('otp.verify')
                 ->with('resend_error', 'Failed to send verification code. Please try again.');
         }

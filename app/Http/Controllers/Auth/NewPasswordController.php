@@ -54,7 +54,7 @@ class NewPasswordController extends Controller
             function (User $user) use ($request) {
                 $user->forceFill([
                     'password'       => Hash::make($request->password),
-                    'remember_token' => Str::random(60),
+                    'remember_token' => null,
                 ])->save();
 
                 // Clear active session registration so any open sessions across browsers/devices are invalidated

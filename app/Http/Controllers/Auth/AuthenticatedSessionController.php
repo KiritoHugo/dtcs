@@ -58,44 +58,39 @@ class AuthenticatedSessionController extends Controller
      */
     public function store(LoginRequest $request): RedirectResponse|View|Response
     {
-        // 1. Run basic request validation (email + password format)
-        $request->validate([
-            'email'    => ['required', 'string', 'email'],
-            'password' => ['required', 'string'],
-        ]);
-
         $email = $request->input('email');
         $user  = User::where('email', $email)->first();
 
-        // 2. Check if user is locked out or in cooldown using existing LoginRequest logic
+        // 1. Check if user is locked out or in cooldown using existing LoginRequest logic
         if ($user) {
             if ($user->isLockedOut() || $user->isCoolingDown()) {
                 $request->authenticate(); // Throws validation exception with lockout/cooldown rules
             }
         }
 
-        // 3. Verify credentials with Hash check before proceeding
+        // 2. Verify credentials with Hash check before proceeding
         if (! $user || ! Hash::check($request->input('password'), $user->password) || ! $user->is_active) {
-            // Trigger standard Breeze lockout handling for invalid credentials
+            // Trigger standard lockout handling for invalid credentials
             $request->authenticate();
         }
 
-        // Handle Remember-email cookie at this stage so it is set regardless of OTP outcome
-        if ($request->boolean('remember')) {
-            cookie()->queue('remember_hims_email', $user->email, 43200);
-        } else {
-            cookie()->queue(cookie()->forget('remember_hims_email'));
+        // 3. Resolve authoritative OTP login policy (Super Admin DB override > env fallback; invalid env fails closed)
+        $resolvedPolicy = $this->otpService->resolveLoginPolicy();
+
+        if ($resolvedPolicy['policy'] === OtpService::POLICY_INVALID) {
+            return back()->withErrors([
+                'email' => 'The login verification policy is not configured correctly.',
+            ])->onlyInput('email');
         }
 
-        $settingsService = app(\App\Services\Settings\SettingsService::class);
-        $otpSettingEnabled = (bool) $settingsService->get('system.otp_every_login_enabled', true);
+        $settingsService      = app(\App\Services\Settings\SettingsService::class);
         $singleSessionEnabled = (bool) $settingsService->get('system.single_session_enabled', true);
 
-        if (config('otp.policy') === 'disabled' || ! $otpSettingEnabled) {
+        if ($resolvedPolicy['policy'] === OtpService::POLICY_DISABLED) {
             // Ensure this session is not carrying an old pending OTP state.
             $request->session()->forget('otp_pending_user_id');
 
-            // Complete the login without OTP.
+            // Complete the login without OTP (never issue a remember-me cookie).
             Auth::login($user);
 
             // Prevent session fixation.
@@ -103,9 +98,10 @@ class AuthenticatedSessionController extends Controller
             $newSessionId = $request->session()->getId();
 
             $hadPreviousSession = false;
+            $previousSessionId  = null;
 
             // Register this as the user's active session when Single Session policy is active.
-            DB::transaction(function () use ($user, $newSessionId, $singleSessionEnabled, &$hadPreviousSession) {
+            DB::transaction(function () use ($user, $newSessionId, $singleSessionEnabled, &$hadPreviousSession, &$previousSessionId) {
                 $lockedUser = User::where('id', $user->id)
                     ->lockForUpdate()
                     ->first();
@@ -117,11 +113,21 @@ class AuthenticatedSessionController extends Controller
                         $lockedUser->active_session_id !== $newSessionId
                     ) {
                         $hadPreviousSession = true;
+                        $previousSessionId  = $lockedUser->active_session_id;
                     }
 
                     $lockedUser->setActiveSession($newSessionId);
                 }
             });
+
+            // Immediately destroy previous server-side session without affecting the new active session.
+            if ($hadPreviousSession && $singleSessionEnabled && is_string($previousSessionId) && $previousSessionId !== '' && $previousSessionId !== $newSessionId) {
+                try {
+                    $request->session()->getHandler()->destroy($previousSessionId);
+                } catch (\Throwable $e) {
+                    logger()->warning('Failed to destroy replaced session [' . $previousSessionId . ']: ' . $e->getMessage());
+                }
+            }
 
             // Preserve the existing single-session replacement behavior.
             if ($hadPreviousSession && $singleSessionEnabled) {
@@ -146,6 +152,10 @@ class AuthenticatedSessionController extends Controller
                 ]);
             }
 
+            $policyContext = $resolvedPolicy['source'] === 'database'
+                ? 'OTP disabled via Super Admin System Settings'
+                : 'OTP disabled via environment fallback policy';
+
             // Record the successful login.
             ActivityLog::create([
                 'user_id'     => $user->id,
@@ -153,21 +163,21 @@ class AuthenticatedSessionController extends Controller
                 'module'      => 'Authentication',
                 'severity'    => ActivityLog::SEVERITY_INFO,
                 'result'      => ActivityLog::RESULT_SUCCESS,
-                'description' => "User [{$user->email}] logged in successfully (OTP disabled for local testing).",
+                'description' => "User [{$user->email}] logged in successfully ({$policyContext}).",
                 'ip_address'  => $request->ip(),
                 'logged_at'   => now(),
             ]);
 
             // Preserve the existing login-token behavior.
-            $plainToken = Str::random(64);
+            $plainToken     = Str::random(64);
             $encryptedToken = encrypt($plainToken);
             $user->update(['login_token' => $encryptedToken]);
 
             // Clear previous failed password attempts.
             $user->resetLoginAttempts();
 
-            // Redirect according to the user's assigned role.
-            $role = $user->roles()->first();
+            // Redirect deterministically according to the user's primary assigned role.
+            $role           = $user->primaryRoleModel();
             $dashboardRoute = $role?->dashboard_route;
 
             if ($dashboardRoute && Route::has($dashboardRoute)) {
@@ -177,7 +187,7 @@ class AuthenticatedSessionController extends Controller
             return redirect()->route('dashboard');
         }
 
-        if (config('otp.policy') === 'every_login') {
+        if ($resolvedPolicy['policy'] === OtpService::POLICY_EVERY_LOGIN) {
             // Check send rate limit (max 5 OTPs in 15 minutes)
             if ($this->otpService->isRateLimited($user)) {
                 return back()->withErrors([
@@ -185,21 +195,24 @@ class AuthenticatedSessionController extends Controller
                 ])->onlyInput('email');
             }
 
-            // Generate OTP and send email
-            $plainOtp   = $this->otpService->generate($user);
-            $expMinutes = (int) ($settingsService->get('security.otp_expires_minutes') ?: config('otp.expires_minutes', 3));
+            // Generate OTP and send email (discard record if delivery fails so quota is not consumed)
+            $generated  = $this->otpService->generateRecord($user);
+            $plainOtp   = $generated['otp'];
+            $otpRecord  = $generated['record'];
+            $expMinutes = max(1, (int) ($settingsService->get('security.otp_expires_minutes') ?: config('otp.expires_minutes', 3)));
 
             try {
                 Mail::to($user->email)->send(new OtpNotificationMail($plainOtp, $expMinutes));
             } catch (\Throwable $e) {
+                $this->otpService->discardFailedSend($otpRecord);
                 logger()->error('OTP email delivery failed for account [' . $user->email . ']: ' . $e->getMessage());
                 return back()->withErrors([
                     'email' => 'Failed to send verification code. Please try again.',
                 ])->onlyInput('email');
             }
 
-            // Store temporary pending state (NOT a full login)
-            // The session holds only the user ID — no credentials, no tokens
+            // Regenerate session ID before storing pending OTP state to prevent pre-auth session fixation
+            $request->session()->regenerate();
             $request->session()->put('otp_pending_user_id', $user->id);
 
             // Audit: OTP generated
@@ -217,7 +230,7 @@ class AuthenticatedSessionController extends Controller
             return redirect()->route('otp.verify');
         }
 
-        // Unknown policies should fail closed rather than silently bypass OTP.
+        // Unknown policies fail closed.
         return back()->withErrors([
             'email' => 'The login verification policy is not configured correctly.',
         ])->onlyInput('email');

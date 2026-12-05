@@ -31,10 +31,26 @@ class EnsureOtpVerified
     {
         // Only intercept fully-authenticated sessions
         if (Auth::check()) {
-            // If an OTP pending marker still exists on this session,
-            // the user has not completed verification — redirect them back.
+            // 1. If an OTP pending marker still exists on this session, redirect back to OTP verification.
             if ($request->session()->has('otp_pending_user_id')) {
                 return redirect()->route('otp.verify');
+            }
+
+            // 2. Reject remember-me recaller authentication whenever OTP verification is required.
+            if (Auth::guard('web')->viaRemember() && app(\App\Services\OtpService::class)->isOtpRequiredOnLogin()) {
+                $user = Auth::user();
+                if ($user) {
+                    $user->update(['remember_token' => null]);
+                }
+
+                cookie()->queue(cookie()->forget(Auth::guard('web')->getRecallerName()));
+                Auth::guard('web')->logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return redirect()->route('login')->withErrors([
+                    'email' => 'Please sign in and complete OTP verification to continue.',
+                ]);
             }
         }
 
